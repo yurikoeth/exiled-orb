@@ -25,6 +25,8 @@ interface OverlayState {
   characterClass: string | null;
   characterLevel: number | null;
   areaLevel: number | null;
+  /** Internal area id of the current zone ("1_1_2", "G3_town", "Map…"). */
+  areaId: string | null;
 
   // Client.txt watcher status — "pending" until the initial state loads,
   // then "watching" (logWatchPath set) or "missing" (no Client.txt found,
@@ -44,7 +46,7 @@ interface OverlayState {
   setCharacterClass: (cls: string) => void;
   setCharacterLevel: (level: number) => void;
   setDetectedGame: (game: "poe1" | "poe2") => void;
-  setAreaLevel: (level: number) => void;
+  setAreaLevel: (level: number, areaId?: string | null) => void;
   setLogWatching: (path: string) => void;
   setLogMissing: () => void;
   setLogError: (error: string) => void;
@@ -69,6 +71,7 @@ export const useOverlayStore = create<OverlayState>((set) => ({
   characterClass: null,
   characterLevel: null,
   areaLevel: null,
+  areaId: null,
 
   logStatus: "pending",
   logWatchPath: null,
@@ -110,7 +113,8 @@ export const useOverlayStore = create<OverlayState>((set) => ({
 
   setDetectedGame: (game) => set({ detectedGame: game }),
 
-  setAreaLevel: (level) => set({ areaLevel: level }),
+  setAreaLevel: (level, areaId) =>
+    set(areaId === undefined ? { areaLevel: level } : { areaLevel: level, areaId }),
 
   setLogWatching: (path) => set({ logStatus: "watching", logWatchPath: path, logError: null }),
 

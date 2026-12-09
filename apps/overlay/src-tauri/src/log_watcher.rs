@@ -80,8 +80,11 @@ pub enum LogEvent {
     },
     #[serde(rename = "connected")]
     Connected { server: String },
+    /// `Generating level N area "<id>"` — the internal area id ("1_1_2",
+    /// "G2_town", "MapWorldsGrotto") encodes the campaign act and whether
+    /// the area is a map, independent of display names.
     #[serde(rename = "area_level")]
-    AreaLevel { level: u32 },
+    AreaLevel { level: u32, area_id: Option<String> },
     /// "{name} has joined/left the area." — always ANOTHER player (your own
     /// name never appears in these in your own log). Used to build the
     /// exclusion set so party members' deaths/level-ups aren't attributed to
@@ -99,6 +102,7 @@ pub struct InitialGameState {
     pub character_class: Option<String>,
     pub zone: Option<String>,
     pub area_level: Option<u32>,
+    pub area_id: Option<String>,
     pub game: Option<String>,
     pub log_path: Option<String>,
 }
@@ -148,10 +152,23 @@ fn apply_event(state: &mut InitialGameState, event: &LogEvent) {
         LogEvent::Zone { zone_name } => {
             state.zone = Some(zone_name.clone());
         }
-        LogEvent::AreaLevel { level } => {
+        LogEvent::AreaLevel { level, area_id } => {
             state.area_level = Some(*level);
+            state.area_id = area_id.clone();
         }
         _ => {}
+    }
+}
+
+/// The quoted area id after "area" in a `Generating level` line remainder:
+/// `72 area "MapWorldsGrotto" with seed 1` → `MapWorldsGrotto`.
+fn extract_area_id(rest: &str) -> Option<String> {
+    let after = rest.split(" area \"").nth(1)?;
+    let id = after.split('"').next()?;
+    if id.is_empty() {
+        None
+    } else {
+        Some(id.to_string())
     }
 }
 
@@ -164,7 +181,10 @@ fn parse_log_line(line: &str, game: &str) -> Option<LogEvent> {
         if let Some(rest) = line.split("Generating level ").nth(1) {
             if let Some(level_str) = rest.split_whitespace().next() {
                 if let Ok(level) = level_str.parse::<u32>() {
-                    return Some(LogEvent::AreaLevel { level });
+                    return Some(LogEvent::AreaLevel {
+                        level,
+                        area_id: extract_area_id(rest),
+                    });
                 }
             }
         }
@@ -303,6 +323,7 @@ const CONFIRM_BYTES: u64 = 1_048_576;
 struct BackwardScan {
     zone: Option<String>,
     area_level: Option<u32>,
+    area_id: Option<String>,
     character_name: Option<String>,
     character_level: Option<u32>,
     character_class: Option<String>,
@@ -335,9 +356,10 @@ impl BackwardScan {
                     self.zone = Some(zone_name);
                 }
             }
-            LogEvent::AreaLevel { level } => {
+            LogEvent::AreaLevel { level, area_id } => {
                 if self.area_level.is_none() {
                     self.area_level = Some(level);
+                    self.area_id = area_id;
                 }
             }
             // Most recent non-excluded death names the candidate (its level
@@ -380,6 +402,7 @@ impl BackwardScan {
             character_class: self.character_class.clone(),
             zone: self.zone.clone(),
             area_level: self.area_level,
+            area_id: self.area_id.clone(),
             game: Some(game.to_string()),
             log_path: Some(log_path.to_string_lossy().to_string()),
         }
@@ -803,6 +826,148 @@ fn scan_character_history_blocking() -> Vec<DetectedCharacter> {
     result
 }
 
+/// One campaign-relevant line from a Client.txt, for the campaign timer's
+/// history backfill. The frontend folds these into runs (shared
+/// `campaign.ts`), so all run/split logic stays in one tested place.
+#[derive(serde::Serialize, Clone, Debug, PartialEq)]
+pub struct CampaignLogEvent {
+    /// "YYYY/MM/DD HH:MM:SS" (local time, as the client writes it).
+    pub ts: String,
+    /// "area" | "level_up" | "death"
+    pub kind: &'static str,
+    pub area_id: Option<String>,
+    pub level: Option<u32>,
+    pub name: Option<String>,
+}
+
+/// Campaign area ids: PoE1 "<part>_<act>_<n>" ("1_1_2", "2_10_town"),
+/// PoE2 "G<act>_<n>" ("G1_1", "G3_town").
+fn is_campaign_area_id(id: &str) -> bool {
+    let b = id.as_bytes();
+    if b.first() == Some(&b'G') {
+        let rest = &id[1..];
+        let digits = rest.chars().take_while(|c| c.is_ascii_digit()).count();
+        return digits > 0 && rest[digits..].starts_with('_');
+    }
+    let mut parts = id.splitn(3, '_');
+    let (Some(a), Some(b2)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    !a.is_empty()
+        && a.chars().all(|c| c.is_ascii_digit())
+        && !b2.is_empty()
+        && b2.chars().all(|c| c.is_ascii_digit())
+        && parts.next().is_some()
+}
+
+/// Fold one raw line into the campaign event list. Map areas are kept only
+/// when they follow a non-map area (the "reached maps" moment) — a mapping
+/// session would otherwise add thousands of identical rows.
+fn collect_campaign_line(line: &str, out: &mut Vec<CampaignLogEvent>, last_was_map: &mut bool) {
+    let Some(ts) = extract_timestamp(line) else {
+        return;
+    };
+    if line.contains("Generating level ") {
+        if let Some(LogEvent::AreaLevel {
+            level,
+            area_id: Some(id),
+        }) = parse_log_line(line.trim(), "poe1")
+        {
+            let is_map = id.starts_with("Map");
+            if is_map {
+                if *last_was_map {
+                    return;
+                }
+                *last_was_map = true;
+            } else if is_campaign_area_id(&id) {
+                *last_was_map = false;
+            } else {
+                return; // hideouts, league areas, etc.
+            }
+            out.push(CampaignLogEvent {
+                ts: ts.to_string(),
+                kind: "area",
+                area_id: Some(id),
+                level: Some(level),
+                name: None,
+            });
+        }
+        return;
+    }
+    if line.contains(" is now level ") {
+        if let Some((name, _class, level)) = parse_levelup_for_history(line) {
+            out.push(CampaignLogEvent {
+                ts: ts.to_string(),
+                kind: "level_up",
+                area_id: None,
+                level: Some(level),
+                name: Some(name),
+            });
+        }
+        return;
+    }
+    if line.contains(" has been slain.") {
+        if let Some(name) = parse_death_for_history(line) {
+            out.push(CampaignLogEvent {
+                ts: ts.to_string(),
+                kind: "death",
+                area_id: None,
+                level: None,
+                name: Some(name),
+            });
+        }
+    }
+}
+
+fn scan_campaign_file(path: &PathBuf) -> Vec<CampaignLogEvent> {
+    let Ok(file) = File::open(path) else {
+        return vec![];
+    };
+    let mut reader = BufReader::with_capacity(1 << 20, file);
+    let mut buf: Vec<u8> = Vec::new();
+    let mut out = Vec::new();
+    let mut last_was_map = false;
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(_) => break,
+        }
+        // Borrowed (no allocation) for valid UTF-8 lines.
+        let line = String::from_utf8_lossy(&buf);
+        collect_campaign_line(&line, &mut out, &mut last_was_map);
+    }
+    out
+}
+
+/// Tauri command: every campaign-relevant event from all Client.txt files of
+/// one game ("poe1" | "poe2"), oldest first. Async + spawn_blocking: it reads
+/// whole (multi-hundred-MB) logs — see the main-thread note in CLAUDE.md.
+#[tauri::command]
+pub async fn scan_campaign_events(game: String) -> Vec<CampaignLogEvent> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut seen: HashSet<PathBuf> = HashSet::new();
+        let mut all = Vec::new();
+        for path_str in log_path_candidates() {
+            let path = PathBuf::from(&path_str);
+            if !path.exists() || detect_game_from_path(&path) != game {
+                continue;
+            }
+            let canon = path.canonicalize().unwrap_or_else(|_| path.clone());
+            if !seen.insert(canon) {
+                continue;
+            }
+            all.extend(scan_campaign_file(&path));
+        }
+        // Timestamps are fixed-width "YYYY/MM/DD HH:MM:SS": lexical = chronological.
+        all.sort_by(|a, b| a.ts.cmp(&b.ts));
+        all
+    })
+    .await
+    .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1013,10 +1178,66 @@ mod tests {
     }
 
     #[test]
+    fn campaign_area_ids() {
+        for id in [
+            "1_1_1",
+            "1_1_town",
+            "2_10_town",
+            "G1_1",
+            "G3_town",
+            "G12_2a",
+        ] {
+            assert!(is_campaign_area_id(id), "{id}");
+        }
+        for id in [
+            "MapWorldsGrotto",
+            "HideoutLuxurious",
+            "G_town",
+            "1_",
+            "Labyrinth_1",
+            "abc_1_2",
+        ] {
+            assert!(!is_campaign_area_id(id), "{id}");
+        }
+    }
+
+    #[test]
+    fn campaign_lines_collapse_map_streaks() {
+        let lines = [
+            "2026/12/11 13:00:00 1 a [DEBUG Client 1] Generating level 1 area \"1_1_1\" with seed 4",
+            "2026/12/11 13:00:30 1 a [INFO Client 1] : Witchy is now level 2",
+            "2026/12/11 13:01:00 1 a [DEBUG Client 1] Generating level 5 area \"HideoutFoo\" with seed 4",
+            "2026/12/11 13:02:00 1 a [INFO Client 1] : Witchy has been slain.",
+            "2026/12/11 18:00:00 1 a [DEBUG Client 1] Generating level 68 area \"MapWorldsGrotto\" with seed 4",
+            "2026/12/11 18:10:00 1 a [DEBUG Client 1] Generating level 68 area \"MapWorldsStrand\" with seed 4",
+        ];
+        let mut out = Vec::new();
+        let mut m = false;
+        for l in lines {
+            collect_campaign_line(l, &mut out, &mut m);
+        }
+        let kinds: Vec<_> = out.iter().map(|e| (e.kind, e.area_id.clone())).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                ("area", Some("1_1_1".to_string())),
+                ("level_up", None),
+                ("death", None),
+                ("area", Some("MapWorldsGrotto".to_string())),
+            ]
+        );
+        assert_eq!(out[1].name.as_deref(), Some("Witchy"));
+        assert_eq!(out[0].ts, "2026/12/11 13:00:00");
+    }
+
+    #[test]
     fn area_level_debug_line() {
         let line = "2026/07/21 12:00:00 123 abc [DEBUG Client 9560] Generating level 72 area \"MapWorldsGrotto\"";
         match parse_log_line(line, "poe1") {
-            Some(LogEvent::AreaLevel { level }) => assert_eq!(level, 72),
+            Some(LogEvent::AreaLevel { level, area_id }) => {
+                assert_eq!(level, 72);
+                assert_eq!(area_id.as_deref(), Some("MapWorldsGrotto"));
+            }
             other => panic!("expected AreaLevel, got {:?}", other.is_some()),
         }
     }

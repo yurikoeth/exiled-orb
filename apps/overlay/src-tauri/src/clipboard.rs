@@ -6,6 +6,28 @@ fn is_poe_item(text: &str) -> bool {
     text.contains("Item Class:") || (text.contains("Rarity:") && text.contains("--------"))
 }
 
+/// The game windows' titles ("Path of Exile", "Path of Exile 2").
+fn is_poe_window_title(title: &str) -> bool {
+    let t = title.trim();
+    t == "Path of Exile" || t == "Path of Exile 2"
+}
+
+/// Title of the window that currently has focus (empty when unknown).
+fn foreground_window_title() -> String {
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return String::new();
+        }
+        let mut buf = [0u16; 256];
+        let n = GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32);
+        if n <= 0 {
+            return String::new();
+        }
+        String::from_utf16_lossy(&buf[..n as usize])
+    }
+}
+
 /// Read clipboard text using raw Win32 API (more reliable than arboard)
 fn read_clipboard_win32() -> Option<String> {
     use std::ptr;
@@ -61,10 +83,18 @@ extern "system" {
     fn GlobalLock(hmem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
     fn GlobalUnlock(hmem: *mut std::ffi::c_void) -> i32;
     fn GetClipboardSequenceNumber() -> u32;
+    fn GetForegroundWindow() -> *mut std::ffi::c_void;
+    fn GetWindowTextW(hwnd: *mut std::ffi::c_void, text: *mut u16, max: i32) -> i32;
 }
 
-/// Continuously polls the clipboard for PoE item text.
-/// When a new item is detected, emits a "clipboard-item" event to the frontend.
+/// Watches for item copies made IN THE GAME and emits "clipboard-item".
+///
+/// GGG policy (developer docs, clarified for 3.30): the clipboard may only be
+/// read once per manual key press, with the user aware of it. So the watcher
+/// only polls the clipboard SEQUENCE NUMBER (no read), and reads the text only
+/// when the sequence changed while a Path of Exile window had focus — i.e.
+/// right after the player's own Ctrl+C in the game. Copies made in any other
+/// app are never read.
 ///
 /// Change detection uses the Windows clipboard SEQUENCE NUMBER, not the text
 /// content: every copy bumps the sequence, so Ctrl+C-ing the SAME item again
@@ -80,13 +110,19 @@ pub fn start_clipboard_watcher(app: AppHandle) {
         let mut last_seq = unsafe { GetClipboardSequenceNumber() };
 
         loop {
-            std::thread::sleep(Duration::from_millis(500));
+            // Cheap: no clipboard access, just a counter.
+            std::thread::sleep(Duration::from_millis(100));
 
             let seq = unsafe { GetClipboardSequenceNumber() };
             if seq == last_seq {
                 continue;
             }
             last_seq = seq;
+
+            // Only a copy made while the game was focused is read.
+            if !is_poe_window_title(&foreground_window_title()) {
+                continue;
+            }
 
             let text = match read_clipboard_win32() {
                 Some(t) if !t.is_empty() => t,
@@ -110,7 +146,18 @@ pub fn start_clipboard_watcher(app: AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::is_poe_item;
+    use super::{is_poe_item, is_poe_window_title};
+
+    #[test]
+    fn only_the_game_windows_count() {
+        assert!(is_poe_window_title("Path of Exile"));
+        assert!(is_poe_window_title("Path of Exile 2"));
+        assert!(!is_poe_window_title(
+            "Path of Exile 2 - Trade - Google Chrome"
+        ));
+        assert!(!is_poe_window_title("ExiledOrb"));
+        assert!(!is_poe_window_title(""));
+    }
 
     #[test]
     fn item_class_header_is_an_item() {

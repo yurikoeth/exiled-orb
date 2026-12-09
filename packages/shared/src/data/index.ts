@@ -14,5 +14,39 @@ export {
 export type { LevelingStep, LevelingGuide } from "./leveling-guide.js";
 export { getModDB, evaluateMod, evaluateItem } from "./mod-tiers.js";
 export type { ModTierRange, ModEvaluation, ItemEvaluation } from "./mod-tiers.js";
-export { SEASONS, getSeason, getSeasonState, getCurrentLeague, resolveLeague } from "./seasons.js";
+export {
+  SEASONS,
+  getSeason,
+  getSeasonState,
+  getCurrentLeague,
+  resolveLeague,
+  setLiveLeague,
+  getLiveLeague,
+  pickLiveLeague,
+} from "./seasons.js";
 export type { SeasonInfo, SeasonState } from "./seasons.js";
+export {
+  parseAreaId,
+  finalAct,
+  actLabel,
+  emptyCampaignState,
+  reduceCampaign,
+  foldCampaign,
+  parseLogTimestamp,
+  fromRawCampaignEvents,
+  runDuration,
+  personalBest,
+  actEnteredAfter,
+  actDurations,
+  bestActDurations,
+  compareToPb,
+} from "./campaign.js";
+export type {
+  AreaInfo,
+  CampaignEvent,
+  CampaignSplit,
+  CampaignRun,
+  CampaignState,
+  RawCampaignLogEvent,
+  SplitRow,
+} from "./campaign.js";

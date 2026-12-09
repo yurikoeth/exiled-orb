@@ -59,7 +59,7 @@ function generateLocalAnalysis(item: ParsedItem, priceResult: PriceResult | null
       confidence: evaluation.score >= 70 ? "medium" : "low",
       reasoning: priceResult?.chaosValue
         ? `Based on mod tiers + poe.ninja (${formatGamePrice(priceResult.chaosValue, getPriceUnits(item.game))} listed)`
-        : "Based on mod tier analysis only — add Claude API key for deeper insight",
+        : "Based on mod tier analysis only",
     },
     craftAdvice: null,
     buyOrCraft: "either",
@@ -68,22 +68,35 @@ function generateLocalAnalysis(item: ParsedItem, priceResult: PriceResult | null
 }
 
 /**
- * Analyze an item's price with Claude AI, or fall back to local mod tier analysis.
- * Called after the basic price check completes.
+ * Instant and free: the local mod-tier card for rares. Runs on every Ctrl+C
+ * (no API call, no key needed).
  */
-export async function analyzeItemWithAi(
+export function showLocalAnalysis(item: ParsedItem, priceResult: PriceResult | null): void {
+  if (item.rarity === "Rare" && item.explicits.length > 0) {
+    useAiStore.getState().setAnalysis(generateLocalAnalysis(item, priceResult), false);
+  } else {
+    useAiStore.getState().setAnalysis(null, false);
+  }
+}
+
+/** Items the "Ask Claude" button is offered for. */
+export function canAskClaude(item: ParsedItem | null | undefined): boolean {
+  return !!item && (item.rarity === "Rare" || item.rarity === "Unique");
+}
+
+/**
+ * On demand (the price card's "Ask Claude" button): Claude's opinion on one
+ * item. Cached per item; failures keep the local card and set aiError.
+ */
+export async function askClaudeAboutItem(
   item: ParsedItem,
   priceResult: PriceResult | null
 ): Promise<void> {
   const settings = useSettingsStore.getState().settings;
-  if (!settings.ai.enabled) return;
-
-  // Only analyze rares and uniques
-  if (item.rarity !== "Rare" && item.rarity !== "Unique") return;
+  if (!canAskClaude(item)) return;
+  useAiStore.getState().setAiError(null);
 
   const hash = itemHash(item);
-
-  // Check cache
   const cached = analysisCache.get(hash);
   if (cached) {
     useAiStore.getState().setAnalysis(cached, false);
@@ -91,15 +104,10 @@ export async function analyzeItemWithAi(
   }
 
   const apiKey = await getApiKey();
-
-  // No API key — use local mod tier analysis as fallback. NOT cached:
-  // it's instant local math, and caching it would keep serving the keyless
-  // result (with its "add an API key" hint) after the user adds a key.
   if (!apiKey) {
-    if (item.rarity === "Rare" && item.explicits.length > 0) {
-      const local = generateLocalAnalysis(item, priceResult);
-      useAiStore.getState().setAnalysis(local, false);
-    }
+    useAiStore
+      .getState()
+      .setAiError("Add your Claude API key in Settings > AI (console.anthropic.com).");
     return;
   }
 
@@ -148,6 +156,7 @@ export async function analyzeItemWithAi(
       apiKey,
       itemJson,
       marketContext,
+      persona: settings.ai.witchPersona,
     });
 
     // Claude sometimes wraps the JSON in ```json fences despite instructions —
@@ -170,12 +179,12 @@ export async function analyzeItemWithAi(
     useAiStore.getState().setAnalysis(analysis, false);
   } catch (err) {
     console.error("[ExiledOrb] AI analysis failed:", err);
-    // Fall back to local analysis on API failure
-    if (item.rarity === "Rare" && item.explicits.length > 0) {
-      const local = generateLocalAnalysis(item, priceResult);
-      useAiStore.getState().setAnalysis(local, false);
-    } else {
-      useAiStore.getState().setAnalysis(null, false);
-    }
+    useAiStore
+      .getState()
+      .setAiError(
+        `Claude couldn't price this: ${err instanceof Error ? err.message : String(err)}`
+      );
+    // Keep showing the local card.
+    showLocalAnalysis(item, priceResult);
   }
 }

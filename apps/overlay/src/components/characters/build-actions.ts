@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { useSettingsStore } from "../../stores/settings-store";
 import { parseAiJson } from "../../utils/parseAiJson";
 import { useBuildStore, type BuildGoal, type BuildItem } from "../../stores/build-store";
 
@@ -28,7 +29,7 @@ const ANALYSIS_FALLBACK: BuildAnalysis = {
 };
 
 /**
- * Marshal a character + gear and run the Claude (Witch persona) build
+ * Marshal a character + gear and run the Claude build
  * analysis. Shared by the GGG character rows and the Live Session tile —
  * both previously had a near-identical copy of this.
  */
@@ -73,6 +74,7 @@ export async function runBuildAnalysis(opts: {
     apiKey: opts.apiKey,
     characterJson,
     itemsJson,
+    persona: useSettingsStore.getState().settings.ai.witchPersona,
   });
   return parseAiJson<BuildAnalysis>(result, ANALYSIS_FALLBACK);
 }

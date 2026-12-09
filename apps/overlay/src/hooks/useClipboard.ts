@@ -6,7 +6,7 @@ import { useOverlayStore } from "../stores/overlay-store";
 import { useSettingsStore } from "../stores/settings-store";
 import { useGearCaptureStore } from "../stores/gear-capture-store";
 import { checkPrice } from "./usePriceCheck";
-import { analyzeItemWithAi } from "./useAiAnalysis";
+import { showLocalAnalysis } from "./useAiAnalysis";
 import { useAiStore } from "../stores/ai-store";
 
 /**
@@ -74,7 +74,7 @@ export function useClipboard() {
         }
 
         // A new item supersedes whatever the Witch said about the last one.
-        // analyzeItemWithAi only runs for rares/uniques, so without this a
+        // the mod-tier card only exists for rares, so without this a
         // gem or currency check would sit above the previous item's insight.
         useAiStore.getState().clearAnalysis();
 
@@ -108,9 +108,9 @@ export function useClipboard() {
           );
           useOverlayStore.getState().setPriceCheck(item, result, false);
 
-          // Trigger AI analysis in the background (non-blocking).
-          // analyzeItemWithAi handles its own errors internally and never rejects.
-          void analyzeItemWithAi(item, result);
+          // Local mod-tier card only; Claude runs when the user presses
+          // "Ask Claude" on the card (no API spend per Ctrl+C).
+          showLocalAnalysis(item, result);
         }
       } catch (err) {
         console.error("[ExiledOrb] Failed to parse clipboard item:", err);

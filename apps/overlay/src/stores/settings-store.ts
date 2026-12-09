@@ -18,6 +18,7 @@ interface SettingsState {
   /** Set a per-game league override; null returns the game to auto (season league). */
   setLeagueOverride: (game: Game, league: string | null) => Promise<void>;
   setAi: (partial: Partial<AppSettings["ai"]>) => Promise<void>;
+  setHud: (partial: Partial<AppSettings["hud"]>) => Promise<void>;
 }
 
 async function getDb() {
@@ -38,7 +39,12 @@ async function readSettings(): Promise<{ settings: AppSettings; existed: boolean
           ...stored,
           // Nested objects need their own defaults-merge so new fields appear.
           leagues: { ...DEFAULT_SETTINGS.leagues, ...stored.leagues },
-          ai: { ...DEFAULT_SETTINGS.ai, ...stored.ai },
+          // Explicit fields: drops retired keys (enableTradeAssistant).
+          ai: {
+            enabled: stored.ai?.enabled ?? DEFAULT_SETTINGS.ai.enabled,
+            witchPersona: stored.ai?.witchPersona ?? DEFAULT_SETTINGS.ai.witchPersona,
+          },
+          hud: { ...DEFAULT_SETTINGS.hud, ...stored.hud },
         },
         existed: true,
       };
@@ -92,5 +98,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setAi: async (partial) => {
     const ai = { ...get().settings.ai, ...partial };
     await get().updateSettings({ ai });
+  },
+
+  setHud: async (partial) => {
+    const hud = { ...get().settings.hud, ...partial };
+    await get().updateSettings({ hud });
   },
 }));

@@ -600,11 +600,12 @@ export const POE1_LEVELING: LevelingGuide = {
 };
 
 /**
- * PoE2 leveling guide — Acts 1 through 4 (Early Access 0.5; Act 5 is not
- * released). Zones and bosses from maxroll's campaign walkthrough and game8's
- * act list (2026-09-02). Quest rewards granting passive points give 2 each.
- * The three Interludes (Curse of Holten, The Stolen Barya, Doryani's
- * Contingency) are optional, order-free content and are not tracked here.
+ * PoE2 leveling guide — Acts 1 through 4. Zones and bosses from maxroll's
+ * campaign walkthrough and game8's act list (2026-09-02). Quest rewards
+ * granting passive points give 2 each. 1.0 adds Acts 5-6 and removes the
+ * Interludes; Acts 5-6 steps are still to be added (see the note at the end
+ * of the step list). Acts 1-4 have NOT been re-verified against 1.0, which
+ * moved some Interlude rewards into the campaign.
  */
 export const POE2_LEVELING: LevelingGuide = {
   game: "poe2",
@@ -1155,218 +1156,13 @@ export const POE2_LEVELING: LevelingGuide = {
       objective: "Kill Tavakai, the Chieftain",
       gemPickups: [],
       skillPoints: 0,
-      tips: ["Endgame (Atlas / waystones) unlocks after Act 4"],
+      tips: ["1.0: Act 5 (Oriath) follows — not in this guide yet"],
     },
-    // ------------------------------------------------------------------
-    // INTERLUDES (0.3+): three side stories between Act 4 and the endgame,
-    // selectable in any order from the Hooded One. Modelled as acts 5-7 with
-    // display labels (see `actLabels`). Zone order and area/entry levels
-    // come from real Client.txt runs (2026-09-20); Interlude 1-2 bosses from
-    // maxroll's campaign guide (June 2026); Interlude 3 objectives are
-    // UNVERIFIED beyond the zone order. "Vaal Ruins" / "Atziri's Temple" is
-    // a repeatable side area reachable from several hubs and is not a step.
-    // GGG removes the Interludes when Acts 5-6 ship (1.0, 2026-12-11).
-    // ------------------------------------------------------------------
-    {
-      zone: "The Refuge",
-      act: 5,
-      recommendedLevel: 56,
-      objective: "Town — speak to the Hooded One, then head to Scorched Farmlands",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: ["Interludes can be done in any order after Act 4"],
-    },
-    {
-      zone: "Scorched Farmlands",
-      act: 5,
-      recommendedLevel: 56,
-      objective: "Kill Isolde of the White Shroud and Heldra of the Black Pyre",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: ["Twin boss — split them up; area ~54-56"],
-    },
-    {
-      zone: "Stones of Serle",
-      act: 5,
-      recommendedLevel: 56,
-      objective: "Activate the six Megaliths, then kill Siora, Blade of the Mists",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: [],
-    },
-    {
-      zone: "The Blackwood",
-      act: 5,
-      recommendedLevel: 57,
-      objective: "Cross the corrupted forest to Holten",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: [],
-    },
-    {
-      zone: "Holten",
-      act: 5,
-      recommendedLevel: 57,
-      objective: "Town — optional: kill Sigbert and Godwin",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: [],
-    },
-    {
-      zone: "Wolvenhold",
-      act: 5,
-      recommendedLevel: 57,
-      objective: "Optional: kill Oswin, the Dread Warden",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: ["Not required for the Interlude"],
-    },
-    {
-      zone: "Holten Estate",
-      act: 5,
-      recommendedLevel: 58,
-      objective: "Kill Thane Wulfric and Lady Elyswyth (Interlude 1 finale)",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: [],
-    },
-    {
-      zone: "The Khari Bazaar",
-      act: 6,
-      recommendedLevel: 58,
-      objective: "Town — head out to The Khari Crossing",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: ["Interludes can be done in any order after Act 4"],
-    },
-    {
-      zone: "The Khari Crossing",
-      act: 6,
-      recommendedLevel: 58,
-      objective: "Kill Akthi, the Final Sting and Anundr, the Sandworm",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: ["Area ~54-57"],
-    },
-    {
-      zone: "Pools of Khatal",
-      act: 6,
-      recommendedLevel: 59,
-      objective: "Navigate to Sel Khari Sanctuary",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: [],
-    },
-    {
-      zone: "Sel Khari Sanctuary",
-      act: 6,
-      recommendedLevel: 59,
-      objective: "Kill Elzarah, the Cobra Lord",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: [],
-    },
-    {
-      zone: "The Galai Gates",
-      act: 6,
-      recommendedLevel: 60,
-      objective: "Kill Vornas, the Fell Flame",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: [],
-    },
-    {
-      zone: "Qimah",
-      act: 6,
-      recommendedLevel: 60,
-      objective: "Navigate to Qimah Reservoir",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: [],
-    },
-    {
-      zone: "Qimah Reservoir",
-      act: 6,
-      recommendedLevel: 61,
-      objective: "Kill Azmadi, the Faridun Prince (Interlude 2 finale)",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: ["Level and gear up first if the fight drags"],
-    },
-    {
-      zone: "The Glade",
-      act: 7,
-      recommendedLevel: 61,
-      objective: "Town — head out to Ashen Forest",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: ["Interludes can be done in any order after Act 4"],
-    },
-    {
-      zone: "Ashen Forest",
-      act: 7,
-      recommendedLevel: 61,
-      objective: "Navigate to Kriar Village",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: ["Area ~61"],
-    },
-    {
-      zone: "Kriar Village",
-      act: 7,
-      recommendedLevel: 62,
-      objective: "Navigate to Glacial Tarn",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: [],
-    },
-    {
-      zone: "Glacial Tarn",
-      act: 7,
-      recommendedLevel: 62,
-      objective: "Navigate to Kriar Peaks (Howling Caves is a side area)",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: [],
-    },
-    {
-      zone: "Howling Caves",
-      act: 7,
-      recommendedLevel: 62,
-      objective: "Optional side area off Glacial Tarn",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: ["Not required for the Interlude"],
-    },
-    {
-      zone: "Kriar Peaks",
-      act: 7,
-      recommendedLevel: 63,
-      objective: "Navigate to Etched Ravine",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: [],
-    },
-    {
-      zone: "Etched Ravine",
-      act: 7,
-      recommendedLevel: 63,
-      objective: "Navigate to The Cuachic Vault",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: [],
-    },
-    {
-      zone: "The Cuachic Vault",
-      act: 7,
-      recommendedLevel: 64,
-      objective: "Complete Doryani's Contingency (Interlude 3 finale)",
-      gemPickups: [],
-      skillPoints: 0,
-      tips: ["Endgame (Atlas / waystones) continues after the Interludes"],
-    },
+    // 1.0 (2026-12-11) removes the Interludes and adds Acts 5 (Oriath) and
+    // 6. Their zone list wasn't public when this was written, so they have
+    // no steps yet; the campaign timer still splits them, because it reads
+    // the act from the area id in Client.txt rather than from this list.
   ],
-  actLabels: { 5: "Int 1", 6: "Int 2", 7: "Int 3" },
 };
 
 /** Get the leveling guide for a game */

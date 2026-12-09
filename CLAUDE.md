@@ -10,7 +10,7 @@ All-in-one Path of Exile companion — desktop overlay for PoE1 & PoE2.
 - **State**: Zustand — one store per feature domain
 - **Styling**: Tailwind CSS v4
 - **DB**: SQLite via tauri-plugin-sql (local)
-- **AI**: Claude API via Rust reqwest + rustls-tls. User's own key in tauri-plugin-store. All responses in PoE1 Witch persona.
+- **AI**: Claude API via Rust reqwest + rustls-tls. User's own key in tauri-plugin-store. Ask AI = Opus 5.5 + server-side web search with live game state; the PoE1 Witch persona is an opt-in setting (off by default).
 - **Testing**: Vitest
 
 ## Project Layout
@@ -32,17 +32,17 @@ exiled-orb/
 │   │                            # oauth.rs (GGG API), oauth_flow.rs (PKCE flow), settings.rs, lib.rs
 │   └── src/
 │       ├── hooks/       # useClipboard, useClientLog, usePriceCheck, useMapSpeedrun,
-│       │                # useAiAnalysis, useTradeWhispers, useLevelingTracker
+│       │                # useAiAnalysis, useLevelingTracker, useLiveLeagues
 │       ├── components/  # ui.tsx (Panel/Btn/SectionTitle primitives), PriceCheck,
 │       │                # ZoneTracker, AskAi, MarketTab, LevelingGuide, MapTimer,
-│       │                # WitchSays, AiPriceInsight, TradeAssistant, SpeedrunStats,
+│       │                # WitchSays, AiPriceInsight, CampaignTimer, PobPlanPanel, SpeedrunStats,
 │       │                # SettingsTab (game/league/log-path/AI settings + onboarding)
 │       │   └── characters/  # GggAccount (orchestrator), GggCharacterRow, LiveSessionTile,
 │       │                    # BuildCapturePanel, DetectedCharacterTile, ItemCard,
 │       │                    # BuildGoalEditor, BuildAnalysisCard, ApiKeyInline,
 │       │                    # build-actions.ts, character-history.ts, constants.ts
 │       ├── stores/      # overlay-store, settings-store, speedrun-store, ai-store,
-│       │                # build-store, gear-capture-store
+│       │                # build-store, gear-capture-store, campaign-store, pob-store
 │       ├── utils/       # store.ts (getStore/persistToStore/getApiKey), slots.ts
 │       │                # (slot order/labels — single source), parseAiJson.ts
 │       └── assets/      # classes/, menu/, poe1/poe2 logos, wallpaper
@@ -107,7 +107,8 @@ price checks. `clearNinjaCache()` exists for league/settings changes.
 
 ### Dev Build Optimization
 Cargo.toml sets `[profile.dev] opt-level = 1` + deps at opt 3 (one-time ~7 min
-rebuild, cached in E:ust-target). Without this, log scanning/parsing runs
+rebuild, cached in E:
+ust-target). Without this, log scanning/parsing runs
 10-50x slower in dev. Incremental rebuilds are ~30s (was ~10s at opt 0).
 
 ### Rust Rebuilds During Dev
@@ -117,16 +118,21 @@ Tauri's file watcher triggers Rust rebuilds when `src-tauri/` files change. If i
 
 ### Clipboard → Price Check
 ```
-Ctrl+C in PoE → Win32 clipboard API (polls 500ms, change detection via
-  GetClipboardSequenceNumber so RE-copying the same item re-triggers;
-  content already on the clipboard at app launch does NOT trigger)
+Ctrl+C in PoE → Win32 clipboard API: polls ONLY the sequence number
+  (GetClipboardSequenceNumber, 100ms) and reads the text only when it changed
+  while a "Path of Exile"/"Path of Exile 2" window had focus — GGG policy
+  (3.30 clarification): read the clipboard once per manual key press, never
+  copies from other apps. Re-copying the same item re-triggers; content
+  already on the clipboard at app launch does NOT trigger.
   → detects "Item Class:" or "Rarity:" + "--------"
   → Tauri "clipboard-item" event → useClipboard hook
   → item-parser.ts → ParsedItem
   → usePriceCheck: poe.ninja lookup via fetch_ninja Rust proxy
   → For rares: mod-tiers.ts evaluates mods (T1-T5, roll %, combos)
   → PriceCheck.tsx renders tier bars, price, verdict
-  → [if AI key set] useAiAnalysis → ai.rs → Claude (Witch persona)
+  → local mod-tier card only (showLocalAnalysis) — no API call per Ctrl+C
+  → [Settings → AI "Ask Claude on price checks"] card shows a button →
+    askClaudeAboutItem → ai.rs analyze_item_price (Haiku 5.5, persona opt-in)
 ```
 
 ### Client.txt → Zone/Death Tracking
@@ -203,8 +209,51 @@ build-goal editor, and a gear viewer.
 fetch_characters (OAuth) → GggCharacterRow list (PoE1 + PoE2, deduped by name)
   → fetch_character_items → gear with sockets/links
   → Analyze Build → characters/build-actions.ts runBuildAnalysis
-  → ai.rs analyze_build (Sonnet, 4096 tokens, Witch persona)
+  → ai.rs analyze_build (Opus 5.5, 8192 tokens, persona opt-in)
   → parseAiJson handles malformed JSON (code fences, truncation, trailing commas)
+The active build also feeds Ask AI's <game_state>.
+```
+
+### Campaign timer (act splits)
+```
+Client.txt "Generating level N area \"<id>\"" → AreaLevel { level, area_id }
+  area id encodes the act: PoE1 "<part>_<act>_<n>" (2_10_town), PoE2
+  "G<act>_<n>" (G3_town), maps "Map…" → shared data/campaign.ts parseAreaId
+Live: useClientLog feeds area/level_up/death into campaign-store.ingest →
+  reduceCampaign (start = act-1 zone at area level ≤ 2; split on each new act;
+  finish = first map after finalAct: PoE1 10, PoE2 4 (EA) / 6 (1.0)).
+History: scan_campaign_events (log_watcher.rs, async) returns campaign lines
+  from every Client.txt of a game (map streaks collapsed) → foldCampaign →
+  past runs/PB/gold splits. Finished runs are also saved to the app store
+  (campaign_runs_<game>) so PBs survive a log wipe.
+UI: CampaignTimer (Leveling page) + home CampaignHome. Map detection also
+  uses the "Map…" area id, so new waystones start runs without a name entry.
+ASSUMPTION: PoE2 1.0 Acts 5-6 use G5_/G6_ ids — verify against a real log.
+```
+
+### PoB plan + Ask AI
+```
+PobPlanPanel: paste a PoB code (or pobb.in link → fetch_pobbin, id-validated)
+  → shared parsers/pob.ts (base64url → DecompressionStream('deflate') → XML)
+  → skill sets by level title ("Level 12-38"), new gems per stage, notes
+  → pob-store (one plan per game, app store key pob_plans)
+Ask AI → ai.rs ask_poe_chat: Opus 5.5, real multi-turn history (last 20),
+  web_search_20250305 (max 5/question, pause_turn resumed up to 3x),
+  system prompt + <game_state> from utils/game-context.ts (zone, act, run
+  pace vs PB, active build, PoB stage). Witch persona only if enabled.
+```
+
+### In-game HUD (second window, label "hud")
+```
+tauri.conf.json "hud": transparent, undecorated, always-on-top, skipTaskbar,
+  focusable:false (never steals game focus), hidden until enabled.
+main.tsx renders <Hud/> when getCurrentWindow().label === "hud" — the HUD has
+  NO stores of its own: useHudBridge (main window) emits "hud-state"
+  (utils/hud.ts buildHudSnapshot: campaign clock/PB delta/act/deaths, or the
+  map run + map PB) every 1s and on zone/run changes; Hud ticks clocks locally.
+settings.hud: enabled, hotkey (F6, registered with the overlay key by
+  set_overlay_hotkey(hotkey, hudHotkey)), locked (= setIgnoreCursorEvents,
+  click-through), position (physical px, saved on lock), opacity.
 ```
 
 ### Navigation
@@ -239,8 +288,9 @@ custom invokes set_log_path (errors if missing). start_log_watcher bumps a
 WATCHER_GEN AtomicU64 — superseded watcher threads exit at their next poll
 tick, so restarting the watcher never double-emits events. On startup, App.tsx
 re-applies a saved custom path after settings load (Rust auto-detects first).
-ai.enabled gates AiPriceInsight; ai.enabled + ai.enableTradeAssistant gate
-whisper analysis — both were unreachable before the Settings UI existed.
+ai.enabled shows the "Ask Claude" button on price checks; ai.witchPersona
+switches the Witch voice on for every AI call (also toggleable in Ask AI).
+The trade-whisper assistant was removed 2026-12-08.
 ```
 
 ## Key Design Decisions
@@ -250,7 +300,7 @@ whisper analysis — both were unreachable before the Settings UI existed.
 - **poe.ninja via Rust proxy**: Avoids CORS. All ninja calls go through `fetch_ninja` command.
 - **rustls-tls (not native-tls)**: Windows native TLS can't reach Claude API reliably.
 - **Game-agnostic**: `game: 'poe1' | 'poe2'` throughout all types, parsers, APIs, data.
-- **Witch AI Persona**: WITCH_PERSONA constant in ai.rs, injected into all Claude system prompts.
+- **Witch AI Persona**: WITCH_PERSONA constant in ai.rs, prepended only when settings.ai.witchPersona is on (default off).
 - **Mod Tier Evaluation**: Local mod-tiers.ts with T1-T5 ranges for 30+ mods. No API needed.
 - **Build Store**: Per-character build profiles with goals + structured gear (BuildItem[]). Fed as context to all AI features (AskAi includes a [Gear Snapshot] block).
 - **PoE2 fallbacks**: without OAuth connected we mine Client.txt history + capture gear via clipboard — see the PoE2 fallback architecture section.
@@ -265,7 +315,7 @@ whisper analysis — both were unreachable before the Settings UI existed.
 - Rust return types (structs) serialize as snake_case — TS interfaces must match
 - Prices in chaos orbs, divine conversion via live poe.ninja rate (getDivineRateCached)
 - One Zustand store per domain (overlay, settings, speedrun, ai, build)
-- AI: Haiku for fast, Sonnet for deep analysis. All wrapped in WitchSays component.
+- AI: Haiku 5.5 for the price check, Opus 5.5 (+ web search) for Ask AI. All wrapped in WitchSays component.
 - Console logs prefixed with `[ExiledOrb]`, Rust stderr with `[ExiledOrb]`
 - UI: build panels/buttons/headers from `components/ui.tsx` primitives (Panel,
   Btn, SectionTitle, COLORS, RARITY_COLORS) — do not re-declare inline style objects
@@ -278,7 +328,7 @@ whisper analysis — both were unreachable before the Settings UI existed.
 
 - **Client.txt paths**: PoE1 `...\Path of Exile\logs\Client.txt`, PoE2 `...\Path of Exile 2\logs\Client.txt`. Both scanned for character history; the most-recently-modified one is watched live.
 - **Auto-detect**: Checks C:\, D:\, E:\, F:\ SteamLibrary paths + GGG standalone, picks newest mtime
-- **Current league**: resolved per game via `resolveLeague` — user override from settings, else `getCurrentLeague` from `data/seasons.ts` (PoE1 "Allflame", PoE2 "Runes of Aldur"). Update seasons.ts once per league launch.
+- **Current league**: resolved per game via `resolveLeague` — user override from settings, else `getCurrentLeague` from `data/seasons.ts`. A live league read from poe.ninja's `/<game>/api/economy/leagues` (useLiveLeagues, every 30 min → setLiveLeague) wins over the manual config, so a launch day works before seasons.ts is updated.
 - **Season dates**: `packages/shared/src/data/seasons.ts` — MANUAL config, update once per league. GGG APIs can't provide end dates (verified 2026-07-21: legacy /api/leagues ignores realm=poe2, omits challenge leagues, endAt always null; OAuth /league needs service:leagues + confidential client). Rendered by SeasonTimers (home tile) + a ZoneTracker line via getSeasonState/seasonLabel.
 - **Item text format**: Sections split by "--------", starts with "Item Class:" (PoE2) or "Rarity:" (PoE1)
 

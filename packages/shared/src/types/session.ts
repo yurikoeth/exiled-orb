@@ -44,6 +44,8 @@ export interface LogEventPayload {
   player_name?: string;
   message?: string;
   level?: number;
+  /** area_level events: internal area id ("1_1_2", "G3_town", "Map…"). */
+  area_id?: string | null;
   /** PoE2 level-up events carry the character class. */
   class?: string | null;
   server?: string;
@@ -58,6 +60,7 @@ export interface InitialGameState {
   character_class: string | null;
   zone: string | null;
   area_level: number | null;
+  area_id?: string | null;
   game: string | null;
   log_path: string | null;
 }

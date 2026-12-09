@@ -1,4 +1,10 @@
-import type { ButtonHTMLAttributes, CSSProperties, HTMLAttributes } from "react";
+import type {
+  ButtonHTMLAttributes,
+  CSSProperties,
+  HTMLAttributes,
+  InputHTMLAttributes,
+  ReactNode,
+} from "react";
 
 /**
  * Shared UI primitives — the handful of visual patterns repeated across the
@@ -181,5 +187,115 @@ export function SectionTitle({
     >
       {children}
     </div>
+  );
+}
+
+// --- Small controls used by the campaign timer, PoB plan, Ask AI and HUD
+// settings. Drawn in the same style as Panel/Btn above.
+
+/** Panel title row: gold section title left, optional extras right. */
+export function PanelHeader({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div
+      className="flex items-center justify-between gap-2 px-3 py-1.5 border-b"
+      style={{ borderColor: "var(--border-color)" }}
+    >
+      <SectionTitle>{title}</SectionTitle>
+      {children && <div className="flex items-center gap-1.5 min-w-0">{children}</div>}
+    </div>
+  );
+}
+
+/** Square icon/glyph button (✕, ↻ …). */
+export function IconBtn({ className = "", ...rest }: BtnProps) {
+  return <Btn variant="text" className={`leading-none ${className}`} {...rest} />;
+}
+
+/** Text input matching the overlay's dark fields. */
+export function Input({ className = "", style, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <input
+      className={`text-xs rounded border px-2 py-1 outline-none disabled:opacity-50 ${className}`}
+      style={{
+        background: "rgba(255,255,255,0.04)",
+        borderColor: "var(--border-color)",
+        color: "var(--text-primary)",
+        ...style,
+      }}
+      {...rest}
+    />
+  );
+}
+
+/** On/off pill. */
+export function Switch({
+  checked,
+  onChange,
+  disabled,
+  title,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  disabled?: boolean;
+  title?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      title={title}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="relative inline-block w-7 h-3.5 rounded-full transition-colors disabled:opacity-50 shrink-0"
+      style={{
+        background: checked ? "rgba(68,204,68,0.35)" : "rgba(255,255,255,0.1)",
+        border: `1px solid ${checked ? COLORS.green : "var(--border-color)"}`,
+      }}
+    >
+      <span
+        className="absolute top-px w-2.5 h-2.5 rounded-full transition-all"
+        style={{ left: checked ? 14 : 1, background: checked ? COLORS.green : "#888" }}
+      />
+    </button>
+  );
+}
+
+/** Row of toggle buttons; one is selected. `marked` adds a small dot. */
+export function Segmented<T extends string>({
+  value,
+  onChange,
+  options,
+  wrap,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { id: T; label: string; marked?: boolean; title?: string }[];
+  wrap?: boolean;
+}) {
+  return (
+    <div className={`flex gap-1 ${wrap ? "flex-wrap" : ""}`}>
+      {options.map((o) => (
+        <Btn
+          key={o.id}
+          variant="gold"
+          active={o.id === value}
+          title={o.title}
+          onClick={() => onChange(o.id)}
+        >
+          {o.label}
+          {o.marked ? " •" : ""}
+        </Btn>
+      ))}
+    </div>
+  );
+}
+
+/** Dashed placeholder box for empty sections. */
+export function EmptyState({ children }: { children: ReactNode }) {
+  return (
+    <Panel bg="faint" dashed className="px-3 py-3 text-xs text-center">
+      <span style={{ color: "var(--text-secondary)" }}>{children}</span>
+    </Panel>
   );
 }

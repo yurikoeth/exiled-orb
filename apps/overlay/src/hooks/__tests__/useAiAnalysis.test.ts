@@ -5,7 +5,7 @@ const getApiKey = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 vi.mock("../../utils/store", () => ({ getApiKey }));
 
-import { analyzeItemWithAi } from "../useAiAnalysis";
+import { askClaudeAboutItem, showLocalAnalysis, canAskClaude } from "../useAiAnalysis";
 import { useAiStore } from "../../stores/ai-store";
 import { useSettingsStore } from "../../stores/settings-store";
 import { DEFAULT_SETTINGS } from "@exiled-orb/shared";
@@ -53,11 +53,11 @@ const AI_JSON = JSON.stringify({
 
 function enableAi(enabled: boolean) {
   useSettingsStore.setState({
-    settings: { ...DEFAULT_SETTINGS, ai: { enabled, enableTradeAssistant: false } },
+    settings: { ...DEFAULT_SETTINGS, ai: { enabled, witchPersona: false } },
   });
 }
 
-describe("analyzeItemWithAi", () => {
+describe("price insight", () => {
   beforeEach(() => {
     invokeMock.mockReset();
     getApiKey.mockReset().mockResolvedValue(null);
@@ -66,69 +66,73 @@ describe("analyzeItemWithAi", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
-  it("does nothing when AI is disabled or the item is not rare/unique", async () => {
+  it("the local card needs no key, no API call, and no AI setting", () => {
     enableAi(false);
-    await analyzeItemWithAi(rare(), null);
-    expect(getApiKey).not.toHaveBeenCalled();
-    enableAi(true);
-    await analyzeItemWithAi({ ...rare(), rarity: "Currency" }, null);
-    expect(getApiKey).not.toHaveBeenCalled();
-    expect(useAiStore.getState().currentAnalysis).toBeNull();
-  });
-
-  it("without a key, produces a local mod-tier analysis for rares", async () => {
-    const price = { chaosValue: 42 } as PriceResult;
-    await analyzeItemWithAi(rare(), price);
+    showLocalAnalysis(rare(), { chaosValue: 42 } as PriceResult);
     const analysis = useAiStore.getState().currentAnalysis;
     expect(invokeMock).not.toHaveBeenCalled();
+    expect(getApiKey).not.toHaveBeenCalled();
     expect(analysis?.modTiers.map((m) => m.tier)).toEqual([1, 1, 2]);
     expect(analysis?.priceRecommendation.reasoning).toContain("42c listed");
-    expect(analysis?.itemSummary).toContain("Score:");
     expect(analysis?.itemSummary).toContain("life + res");
   });
 
-  it("without a key, uniques and modless rares get no analysis", async () => {
-    await analyzeItemWithAi({ ...rare(), rarity: "Unique" }, null);
+  it("uniques and modless rares get no local card", () => {
+    showLocalAnalysis({ ...rare(), rarity: "Unique" }, null);
     expect(useAiStore.getState().currentAnalysis).toBeNull();
-    await analyzeItemWithAi(rare([]), null);
+    showLocalAnalysis(rare([]), null);
     expect(useAiStore.getState().currentAnalysis).toBeNull();
   });
 
-  it("with a key, calls Rust and caches the parsed analysis per item", async () => {
+  it("Ask Claude is only offered for rares and uniques", () => {
+    expect(canAskClaude(rare())).toBe(true);
+    expect(canAskClaude({ ...rare(), rarity: "Unique" })).toBe(true);
+    expect(canAskClaude({ ...rare(), rarity: "Currency" })).toBe(false);
+    expect(canAskClaude(null)).toBe(false);
+  });
+
+  it("Ask Claude without a key explains instead of calling", async () => {
+    await askClaudeAboutItem(rare(), null);
+    expect(invokeMock).not.toHaveBeenCalled();
+    expect(useAiStore.getState().aiError).toContain("API key");
+  });
+
+  it("Ask Claude calls Rust with the persona flag and caches per item", async () => {
     getApiKey.mockResolvedValue("sk-ant");
     invokeMock.mockResolvedValue("```json\n" + AI_JSON + "\n```");
     const item = rare();
-    await analyzeItemWithAi(item, { chaosValue: 10, source: "poe.ninja" } as PriceResult);
+    await askClaudeAboutItem(item, { chaosValue: 10, source: "poe.ninja" } as PriceResult);
     expect(invokeMock).toHaveBeenCalledWith(
       "analyze_item_price",
-      expect.objectContaining({ apiKey: "sk-ant" })
+      expect.objectContaining({ apiKey: "sk-ant", persona: false })
     );
     const args = invokeMock.mock.calls[0][1] as { itemJson: string; marketContext: string };
     expect(JSON.parse(args.itemJson).explicits).toHaveLength(3);
     const ctx = JSON.parse(args.marketContext);
-    expect(ctx).toMatchObject({ currentPriceChaos: 10, league: "Allflame" });
-    expect(ctx.economy).toContain("Path of Exile 1");
+    expect(ctx).toMatchObject({ currentPriceChaos: 10, league: "Covens of Umbra" });
     expect(useAiStore.getState().currentAnalysis?.itemSummary).toBe("Almost worthy of me.");
     expect(useAiStore.getState().analysisLoading).toBe(false);
 
-    await analyzeItemWithAi(item, null);
+    await askClaudeAboutItem(item, null);
     expect(invokeMock).toHaveBeenCalledTimes(1);
   });
 
-  it("falls back to the local analysis when the API call fails", async () => {
+  it("an API failure keeps the local card and reports the error", async () => {
     getApiKey.mockResolvedValue("sk-ant");
     invokeMock.mockRejectedValue(new Error("Claude API error 401"));
-    await analyzeItemWithAi(rare(), null);
-    const analysis = useAiStore.getState().currentAnalysis;
-    expect(analysis?.priceRecommendation.reasoning).toContain("mod tier analysis only");
+    await askClaudeAboutItem(rare(), null);
+    expect(useAiStore.getState().currentAnalysis?.priceRecommendation.reasoning).toContain(
+      "mod tier analysis only"
+    );
+    expect(useAiStore.getState().aiError).toContain("401");
     expect(useAiStore.getState().analysisLoading).toBe(false);
   });
 
-  it("treats unparseable AI output as a failure", async () => {
+  it("unparseable output counts as a failure", async () => {
     getApiKey.mockResolvedValue("sk-ant");
     invokeMock.mockResolvedValue("The Witch says nothing useful.");
-    await analyzeItemWithAi({ ...rare(), rarity: "Unique" }, null);
+    await askClaudeAboutItem({ ...rare(), rarity: "Unique" }, null);
     expect(useAiStore.getState().currentAnalysis).toBeNull();
-    expect(useAiStore.getState().analysisLoading).toBe(false);
+    expect(useAiStore.getState().aiError).toBeTruthy();
   });
 });

@@ -229,7 +229,7 @@ export default function LiveSessionTile({ gggCharacters }: { gggCharacters: GggC
               style={{ background: "rgba(255,255,255,0.06)" }}
               onClick={analyzeCapturedBuild}
               disabled={analyzing}
-              title="Send build + gear to Claude (Witch persona) for analysis"
+              title="Send build + gear to Claude for analysis"
             >
               {analyzing ? "Analyzing…" : "Analyze build"}
             </Btn>

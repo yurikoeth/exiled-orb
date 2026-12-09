@@ -37,6 +37,24 @@
         "height": 800,
         "x": 20,
         "y": 20
+      },
+      {
+        "label": "hud",
+        "title": "ExiledOrb HUD",
+        "url": "index.html",
+        "transparent": true,
+        "decorations": false,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "visible": false,
+        "focus": false,
+        "width": 300,
+        "height": 104,
+        "x": 40,
+        "y": 40,
+        "focusable": false
       }
     ],
     "security": {

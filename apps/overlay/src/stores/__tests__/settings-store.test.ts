@@ -53,7 +53,7 @@ describe("settings-store", () => {
     expect(s.settings.game).toBe("poe1");
     // Missing nested keys come from the defaults instead of disappearing.
     expect(s.settings.leagues).toEqual({ poe1: "Standard", poe2: null });
-    expect(s.settings.ai).toEqual({ enabled: true, enableTradeAssistant: false });
+    expect(s.settings.ai).toEqual({ enabled: true, witchPersona: false });
     expect(s.settings.overlay).toEqual(DEFAULT_SETTINGS.overlay);
     expect(fakeDb.execute).not.toHaveBeenCalled();
   });
@@ -80,7 +80,7 @@ describe("settings-store", () => {
     const s = useSettingsStore.getState().settings;
     expect(s.game).toBe("poe1");
     expect(s.leagues).toEqual({ poe1: null, poe2: "Standard" });
-    expect(s.ai).toEqual({ enabled: true, enableTradeAssistant: false });
+    expect(s.ai).toEqual({ enabled: true, witchPersona: false });
     await useSettingsStore.getState().setLeagueOverride("poe2", null);
     expect(useSettingsStore.getState().settings.leagues.poe2).toBeNull();
     expect(fakeDb.execute).toHaveBeenCalledTimes(4);

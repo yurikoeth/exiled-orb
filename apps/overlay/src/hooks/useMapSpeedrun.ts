@@ -2,7 +2,14 @@ import { useEffect, useRef } from "react";
 import { useOverlayStore } from "../stores/overlay-store";
 import { useSettingsStore } from "../stores/settings-store";
 import { useSpeedrunStore } from "../stores/speedrun-store";
-import { isMapZone, isHideout, isBossArena, findMap, tierFromAreaLevel } from "@exiled-orb/shared";
+import {
+  isMapZone,
+  isHideout,
+  isBossArena,
+  findMap,
+  tierFromAreaLevel,
+  parseAreaId,
+} from "@exiled-orb/shared";
 
 /**
  * Hook that monitors zone changes and death events to automatically
@@ -40,7 +47,15 @@ export function useMapSpeedrun() {
       // change while the zone is unchanged, which would otherwise keep
       // pushing bossEnteredAt forward and shrink the recorded boss phase.
       if (!store.currentRun.bossEnteredAt) store.enterBossArena(now);
-    } else if (isMapZone(currentZone, game)) {
+    } else if (
+      isMapZone(currentZone, game) ||
+      // The area id ("Map…") catches waystones the name list doesn't know
+      // yet (PoE2 1.0 adds maps; name lookups are exact-match only). Read
+      // from the store, not a dependency: Client.txt logs the area line just
+      // BEFORE the zone line, so at a zone change the id is already current,
+      // while reacting to the id itself would fire with the previous zone.
+      (!isHideout(currentZone) && parseAreaId(useOverlayStore.getState().areaId).isMap)
+    ) {
       if (!store.currentRun) {
         // New map run. The tier comes from the area level — PoE1 rotates map
         // tiers every league and a PoE2 waystone's tier isn't tied to the map

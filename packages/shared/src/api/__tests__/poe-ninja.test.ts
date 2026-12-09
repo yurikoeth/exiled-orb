@@ -119,7 +119,7 @@ describe("getCurrentLeague", () => {
   });
 
   it("falls back to the season name when no id override exists", () => {
-    expect(getCurrentLeague("poe1")).toBe("Allflame");
+    expect(getCurrentLeague("poe1")).toBe("Covens of Umbra");
   });
 });
 

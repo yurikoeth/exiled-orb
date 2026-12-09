@@ -26,6 +26,18 @@ fn toggle_overlay(app: &tauri::AppHandle) {
     }
 }
 
+/// Show/hide the compact HUD window. It never takes focus: showing it must not
+/// pull keyboard focus away from the game.
+fn toggle_hud(app: &tauri::AppHandle) {
+    if let Some(hud) = app.get_webview_window("hud") {
+        if hud.is_visible().unwrap_or(false) {
+            let _ = hud.hide();
+        } else {
+            let _ = hud.show();
+        }
+    }
+}
+
 /// Refuse shortcuts that would hijack everyday input system-wide.
 ///
 /// `RegisterHotKey` happily grabs Ctrl+C or a bare letter — nothing else
@@ -60,32 +72,58 @@ fn validate_shortcut(shortcut: &Shortcut) -> Result<(), String> {
     Ok(())
 }
 
-/// Tauri command: (re-)register the global overlay toggle hotkey.
-///
-/// Called by the frontend after settings load with the stored
-/// `settings.overlay.hotkey` (default "F5"). Any previously registered
-/// shortcut is dropped first, so calling this repeatedly is safe.
-#[tauri::command]
-pub fn set_overlay_hotkey(app: tauri::AppHandle, hotkey: String) -> Result<(), String> {
-    let shortcuts = app.global_shortcut();
-
+fn parse_checked(hotkey: &str) -> Result<Shortcut, String> {
     let shortcut: Shortcut = hotkey
         .parse()
         .map_err(|e| format!("invalid hotkey '{hotkey}': {e}"))?;
     validate_shortcut(&shortcut).map_err(|why| format!("refusing hotkey '{hotkey}': {why}"))?;
+    Ok(shortcut)
+}
+
+/// Tauri command: (re-)register the global hotkeys — the overlay toggle
+/// (`settings.overlay.hotkey`, default "F5") and optionally the HUD toggle
+/// (`settings.hud.hotkey`, default "F6"). Everything previously registered is
+/// dropped first, so calling this repeatedly is safe. A bad HUD key never
+/// costs the overlay key: it's validated before anything is unregistered.
+#[tauri::command]
+pub fn set_overlay_hotkey(
+    app: tauri::AppHandle,
+    hotkey: String,
+    hud_hotkey: Option<String>,
+) -> Result<(), String> {
+    let shortcuts = app.global_shortcut();
+
+    let overlay = parse_checked(&hotkey)?;
+    let hud = match hud_hotkey.as_deref().map(str::trim) {
+        Some(h) if !h.is_empty() => Some(parse_checked(h)?),
+        _ => None,
+    };
+    if hud.as_ref() == Some(&overlay) {
+        return Err("the HUD and overlay hotkeys must differ".into());
+    }
 
     // Drop any prior registration (settings change / re-mount) before re-adding.
     let _ = shortcuts.unregister_all();
 
     shortcuts
-        .on_shortcut(shortcut, |app, _shortcut, event| {
+        .on_shortcut(overlay, |app, _shortcut, event| {
             if event.state() == ShortcutState::Pressed {
                 toggle_overlay(app);
             }
         })
         .map_err(|e| format!("failed to register hotkey '{hotkey}': {e}"))?;
 
-    println!("[ExiledOrb] Global overlay hotkey registered: {hotkey}");
+    if let Some(hud) = hud {
+        shortcuts
+            .on_shortcut(hud, |app, _shortcut, event| {
+                if event.state() == ShortcutState::Pressed {
+                    toggle_hud(app);
+                }
+            })
+            .map_err(|e| format!("failed to register HUD hotkey: {e}"))?;
+    }
+
+    println!("[ExiledOrb] Global hotkeys registered: overlay={hotkey} hud={hud_hotkey:?}");
     Ok(())
 }
 

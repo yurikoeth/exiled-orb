@@ -14,13 +14,19 @@ ExiledOrb is an always-on-top desktop companion that monitors your clipboard and
 
 - **Map Speedrun Tracker** — Automatically tracks your map runs via Client.txt zone events. Live timer, maps per hour, average clear time, fastest run, PB split comparisons, and a per-map leaderboard persisted to SQLite.
 
-- **AI Trading Assistant (Witch Persona)** — Claude API integration where all responses are delivered in-character as the PoE1 Witch. Analyzes trade whispers for suspicious pricing, suggests responses, evaluates builds, and answers any PoE question — with image/vision support. Bring your own API key; it never leaves your machine except to Anthropic.
+- **Campaign Timer** — Live campaign clock with act splits for PoE1 and PoE2, read from Client.txt area ids. Shows your delta against your personal best, best-ever ("gold") act times, and recent runs. Past runs and your PB are rebuilt from your existing Client.txt history on startup.
 
-- **Character and Gear Viewer** — Connects to your GGG account via OAuth2 (PKCE, official developer API) to load PoE1 and PoE2 characters. View equipped gear with socket colors and links, set build goals, and run AI-powered build analysis. Without OAuth, PoE2 characters are mined from Client.txt history and gear is captured via clipboard.
+- **In-game HUD** — Optional compact strip over the game (default **F6**): campaign clock with PB delta, act and deaths, or the map timer while mapping. Click-through when locked; never takes focus from the game.
+
+- **Build Plan from Path of Building** — Paste a PoB code or pobb.in link: the overlay shows the gem links for your current level and which gems are new at this stage.
+
+- **Ask AI** — Claude (Opus) with web search for current patch notes and guides, a real conversation, and your live game state (zone, act, run pace, build, PoB stage) attached to every question. Optional Witch persona. Bring your own API key; it never leaves your machine except to Anthropic. Price checks get an optional "Ask Claude" button — nothing is sent per Ctrl+C.
+
+- **Character and Gear Viewer** — Connects to your GGG account via OAuth2 (PKCE, official developer API) to load PoE1 and PoE2 characters. View equipped gear with socket colors and links, set build goals, run AI build analysis, and set an active build that Ask AI uses as context. Without OAuth, PoE2 characters are mined from Client.txt history and gear is captured via clipboard.
 
 - **Market Browser** — Browse live poe.ninja prices across all item categories with search, 7-day trend indicators, and category filtering — proxied through Rust to avoid CORS restrictions and cached to keep lookups instant.
 
-- **Leveling Guide** — Step-by-step guides for PoE1 (Acts 1–10, all 24 quest passive points) and PoE2 (Acts 1–4; the three post-Act-4 Interludes are not covered yet) with per-character checklists that auto-advance as you change zones.
+- **Leveling Guide** — Step-by-step guides for PoE1 (Acts 1–10, all 24 quest passive points) and PoE2 (Acts 1–4; 1.0 removed the Interludes, and Acts 5–6 steps are not in the guide yet — the campaign timer still splits them) with per-character checklists that auto-advance as you change zones.
 
 - **Settings & Onboarding** — First-launch setup and an in-overlay Settings page: default game, per-game league override (auto-follows the current season otherwise), Client.txt auto-detect or custom path, overlay hotkey, and AI feature toggles.
 

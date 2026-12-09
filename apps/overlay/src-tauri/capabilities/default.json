@@ -1,12 +1,13 @@
 {
   "identifier": "default",
   "description": "Default capabilities for ExiledOrb",
-  "windows": ["overlay"],
+  "windows": ["overlay", "hud"],
   "permissions": [
     "core:default",
     "core:event:default",
     "core:event:allow-listen",
     "core:event:allow-emit",
+    "core:event:allow-emit-to",
     "opener:allow-open-url",
     "sql:default",
     "sql:allow-execute",
@@ -15,6 +16,13 @@
     "store:allow-get",
     "store:allow-set",
     "store:allow-save",
-    "store:allow-load"
+    "store:allow-load",
+    "core:window:allow-start-dragging",
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-set-position",
+    "core:window:allow-set-ignore-cursor-events",
+    "core:window:allow-outer-position",
+    "core:window:allow-set-always-on-top"
   ]
 }

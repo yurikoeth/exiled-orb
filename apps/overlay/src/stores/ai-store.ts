@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { AiPriceAnalysis, MarketTrend, TradeWhisperAnalysis } from "@exiled-orb/shared";
+import type { AiPriceAnalysis, MarketTrend } from "@exiled-orb/shared";
 
 interface AiState {
   /** Current item price analysis */
@@ -10,12 +10,8 @@ interface AiState {
   marketTrends: MarketTrend | null;
   trendsLoading: boolean;
 
-  /** Recent trade whisper analyses */
-  whisperAnalyses: Array<{
-    whisperText: string;
-    analysis: TradeWhisperAnalysis;
-    timestamp: number;
-  }>;
+  /** Last "Ask Claude" failure for the current item (shown on the card). */
+  aiError: string | null;
 
   /** Daily API usage counter */
   dailyTokensUsed: number;
@@ -24,7 +20,7 @@ interface AiState {
   // Actions
   setAnalysis: (analysis: AiPriceAnalysis | null, loading: boolean) => void;
   setMarketTrends: (trends: MarketTrend | null, loading: boolean) => void;
-  addWhisperAnalysis: (whisper: string, analysis: TradeWhisperAnalysis) => void;
+  setAiError: (error: string | null) => void;
   addTokenUsage: (tokens: number) => void;
   clearAnalysis: () => void;
 }
@@ -34,7 +30,7 @@ export const useAiStore = create<AiState>((set, get) => ({
   analysisLoading: false,
   marketTrends: null,
   trendsLoading: false,
-  whisperAnalyses: [],
+  aiError: null,
   dailyTokensUsed: 0,
   dailyResetAt: getNextMidnight(),
 
@@ -42,13 +38,7 @@ export const useAiStore = create<AiState>((set, get) => ({
 
   setMarketTrends: (trends, loading) => set({ marketTrends: trends, trendsLoading: loading }),
 
-  addWhisperAnalysis: (whisper, analysis) =>
-    set((s) => ({
-      whisperAnalyses: [
-        { whisperText: whisper, analysis, timestamp: Date.now() },
-        ...s.whisperAnalyses.slice(0, 19), // Keep last 20
-      ],
-    })),
+  setAiError: (error) => set({ aiError: error }),
 
   addTokenUsage: (tokens) => {
     const state = get();
@@ -60,7 +50,7 @@ export const useAiStore = create<AiState>((set, get) => ({
     }
   },
 
-  clearAnalysis: () => set({ currentAnalysis: null, analysisLoading: false }),
+  clearAnalysis: () => set({ currentAnalysis: null, analysisLoading: false, aiError: null }),
 }));
 
 function getNextMidnight(): number {

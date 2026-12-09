@@ -4,6 +4,7 @@ import type { Game } from "@exiled-orb/shared";
 import { getCurrentLeague } from "@exiled-orb/shared";
 import { useSettingsStore } from "../stores/settings-store";
 import { syncInitialGameState } from "../hooks/useClientLog";
+import { saveHudPosition } from "../hooks/useHudBridge";
 import ApiKeyInline from "./characters/ApiKeyInline";
 import { Btn, COLORS, Panel, SectionTitle } from "./ui";
 import poe1Logo from "../assets/poe1-logo.png";
@@ -153,6 +154,7 @@ function LogSection() {
 /** Global overlay show/hide hotkey (registered in Rust, works in-game). */
 function HotkeySection() {
   const overlay = useSettingsStore((s) => s.settings.overlay);
+  const hudHotkey = useSettingsStore((s) => s.settings.hud.hotkey);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
   const [draft, setDraft] = useState(overlay.hotkey);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
@@ -162,7 +164,7 @@ function HotkeySection() {
     if (!hotkey) return;
     setStatus(null);
     try {
-      await invoke("set_overlay_hotkey", { hotkey });
+      await invoke("set_overlay_hotkey", { hotkey, hudHotkey });
       await updateSettings({ overlay: { ...overlay, hotkey } });
       setStatus({ ok: true, text: `Global toggle bound to ${hotkey}.` });
     } catch (err) {
@@ -189,6 +191,104 @@ function HotkeySection() {
       <div className="text-xs" style={{ color: "var(--text-secondary)", fontSize: "0.65rem" }}>
         Global — hides/shows the overlay while the game has focus. Examples: "F5", "Ctrl+Shift+O",
         "Alt+X".
+      </div>
+      {status && (
+        <div className="text-xs" style={{ color: status.ok ? COLORS.green : COLORS.redSoft }}>
+          {status.text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Compact in-game HUD: a small click-through strip over the game with the run
+ * clock, PB delta, act and deaths (or the map timer while mapping).
+ */
+function HudSection() {
+  const hud = useSettingsStore((s) => s.settings.hud);
+  const overlayHotkey = useSettingsStore((s) => s.settings.overlay.hotkey);
+  const setHud = useSettingsStore((s) => s.setHud);
+  const [draft, setDraft] = useState(hud.hotkey);
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const applyHotkey = async () => {
+    const hudHotkey = draft.trim();
+    if (!hudHotkey) return;
+    setStatus(null);
+    try {
+      await invoke("set_overlay_hotkey", { hotkey: overlayHotkey, hudHotkey });
+      await setHud({ hotkey: hudHotkey });
+      setStatus({ ok: true, text: `HUD toggle bound to ${hudHotkey}.` });
+    } catch (err) {
+      setStatus({ ok: false, text: String(err) });
+    }
+  };
+
+  const toggleLock = async () => {
+    // Remember where it was dragged before it goes click-through again.
+    if (!hud.locked) await saveHudPosition();
+    await setHud({ locked: !hud.locked });
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <ToggleRow
+        label="Show HUD"
+        hint="Campaign clock + PB delta, act and deaths; the map timer while mapping."
+        value={hud.enabled}
+        onChange={(v) => void setHud({ enabled: v })}
+      />
+      {hud.enabled && (
+        <>
+          <div className="flex items-center gap-2">
+            <Btn variant="gold" active={!hud.locked} size="sm" onClick={toggleLock}>
+              {hud.locked ? "Unlock to move" : "Lock position"}
+            </Btn>
+            <span
+              className="text-xs"
+              style={{ color: "var(--text-secondary)", fontSize: "0.65rem" }}
+            >
+              {hud.locked
+                ? "Locked: clicks go through to the game."
+                : "Drag the HUD, then lock it."}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs w-14 shrink-0" style={{ color: "var(--text-secondary)" }}>
+              Backdrop
+            </span>
+            <input
+              type="range"
+              className="flex-1"
+              min={0}
+              max={90}
+              step={5}
+              value={Math.round(hud.opacity * 100)}
+              onChange={(e) => void setHud({ opacity: Number(e.target.value) / 100 })}
+            />
+            <span className="text-xs w-8 text-right" style={{ color: "var(--text-primary)" }}>
+              {Math.round(hud.opacity * 100)}%
+            </span>
+          </div>
+        </>
+      )}
+      <div className="flex gap-1.5">
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && applyHotkey()}
+          placeholder="F6"
+          className="flex-1 min-w-0 px-2 py-1 rounded text-xs"
+          style={inputStyle}
+        />
+        <Btn variant="outline" size="sm" onClick={applyHotkey} disabled={!draft.trim()}>
+          Apply
+        </Btn>
+      </div>
+      <div className="text-xs" style={{ color: "var(--text-secondary)", fontSize: "0.65rem" }}>
+        Global — shows/hides the HUD while the game has focus.
       </div>
       {status && (
         <div className="text-xs" style={{ color: status.ok ? COLORS.green : COLORS.redSoft }}>
@@ -300,18 +400,22 @@ export default function SettingsTab() {
         <SectionTitle>AI (Claude)</SectionTitle>
         <ApiKeyInline />
         <ToggleRow
-          label="AI price insight"
-          hint="Ask Claude for a second opinion on rare/unique price checks (uses your API key per check)."
+          label="Ask Claude on price checks"
+          hint="Adds an on-demand button to rare/unique price checks. Nothing is sent until you press it."
           value={ai.enabled}
           onChange={(v) => setAi({ enabled: v })}
         />
         <ToggleRow
-          label="Trade whisper analysis"
-          hint="Analyze incoming trade whispers for suspicious pricing. Requires AI enabled."
-          value={ai.enabled && ai.enableTradeAssistant}
-          disabled={!ai.enabled}
-          onChange={(v) => setAi({ enableTradeAssistant: v })}
+          label="Witch persona"
+          hint="Answers in the PoE1 Witch's voice. Off: short, plain answers (better mid-race)."
+          value={ai.witchPersona}
+          onChange={(v) => setAi({ witchPersona: v })}
         />
+      </Panel>
+
+      <Panel className="px-3 py-2 space-y-1.5">
+        <SectionTitle>In-game HUD</SectionTitle>
+        <HudSection />
       </Panel>
     </div>
   );

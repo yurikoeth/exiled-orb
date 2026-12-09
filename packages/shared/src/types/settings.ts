@@ -17,9 +17,25 @@ export interface OverlayPrefs {
   fontSize: "small" | "medium" | "large";
 }
 
-export interface AiConfig {
+/** Compact in-game HUD: a small click-through window over the game. */
+export interface HudPrefs {
+  /** Show the HUD (its hotkey still toggles it for the session). */
   enabled: boolean;
-  enableTradeAssistant: boolean;
+  /** Global show/hide hotkey for the HUD (default F6). */
+  hotkey: string;
+  /** Click-through when locked; unlock to drag it somewhere else. */
+  locked: boolean;
+  /** Last physical screen position; null = default corner. */
+  position: { x: number; y: number } | null;
+  /** 0..1 background opacity of the strip (text stays solid). */
+  opacity: number;
+}
+
+export interface AiConfig {
+  /** Offer the on-demand "Ask Claude" button on rare/unique price checks. */
+  enabled: boolean;
+  /** Answer in the PoE1 Witch's voice (off = plain, terse answers). */
+  witchPersona: boolean;
 }
 
 /** Per-game league override; null = auto-resolve from season data. */
@@ -33,6 +49,7 @@ export interface AppSettings {
   overlay: OverlayPrefs;
   build: BuildProfile;
   ai: AiConfig;
+  hud: HudPrefs;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -54,6 +71,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   ai: {
     enabled: false,
-    enableTradeAssistant: false,
+    witchPersona: false,
+  },
+  hud: {
+    enabled: false,
+    hotkey: "F6",
+    locked: true,
+    position: null,
+    opacity: 0.55,
   },
 };

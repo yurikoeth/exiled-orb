@@ -65,6 +65,41 @@ pub async fn fetch_ninja(url: String) -> Result<String, String> {
     res.text().await.map_err(|e| format!("Read error: {}", e))
 }
 
+/// A pobb.in paste id: letters, digits, '-' and '_' only.
+fn valid_pobbin_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Fetch the raw Path of Building export code behind a pobb.in paste. Takes
+/// only the id (the URL is built here) so it can't be used as a generic proxy.
+#[tauri::command]
+pub async fn fetch_pobbin(id: String) -> Result<String, String> {
+    if !valid_pobbin_id(&id) {
+        return Err(format!("Not a pobb.in id: {id}"));
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| format!("Failed to create HTTP client: {}", e))?;
+    let res = client
+        .get(format!("https://pobb.in/{id}/raw"))
+        .header(
+            "User-Agent",
+            concat!("exiled-orb/", env!("CARGO_PKG_VERSION")),
+        )
+        .send()
+        .await
+        .map_err(|e| format!("Request failed: {}", e))?;
+    if !res.status().is_success() {
+        return Err(format!("pobb.in error: {}", res.status()));
+    }
+    res.text().await.map_err(|e| format!("Read error: {}", e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,5 +138,13 @@ mod tests {
         space_requests().await;
         // The second call must have waited for the previous slot to expire.
         assert!(start.elapsed() >= MIN_INTERVAL);
+    }
+
+    #[test]
+    fn pobbin_ids_are_validated() {
+        assert!(valid_pobbin_id("AbC_12-x"));
+        for bad in ["", "a/b", "x?y=1", "../raw", "a b"] {
+            assert!(!valid_pobbin_id(bad), "{bad}");
+        }
     }
 }

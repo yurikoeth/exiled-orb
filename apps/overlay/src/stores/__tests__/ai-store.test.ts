@@ -1,16 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { useAiStore } from "../ai-store";
-import type { AiPriceAnalysis, TradeWhisperAnalysis } from "@exiled-orb/shared";
+import type { AiPriceAnalysis } from "@exiled-orb/shared";
 
 const initial = useAiStore.getState();
-const WHISPER: TradeWhisperAnalysis = {
-  intent: "buy",
-  itemMentioned: null,
-  suggestedResponse: "",
-  isSuspiciousPrice: false,
-  suspiciousReason: null,
-};
-
 describe("ai-store", () => {
   beforeEach(() => useAiStore.setState(initial, true));
   afterEach(() => vi.useRealTimers());
@@ -25,14 +17,11 @@ describe("ai-store", () => {
     expect(useAiStore.getState()).toMatchObject({ currentAnalysis: null, analysisLoading: false });
   });
 
-  it("keeps the 20 most recent whisper analyses, newest first", () => {
-    for (let i = 0; i < 25; i++) {
-      useAiStore.getState().addWhisperAnalysis(`w${i}`, WHISPER);
-    }
-    const list = useAiStore.getState().whisperAnalyses;
-    expect(list).toHaveLength(20);
-    expect(list[0].whisperText).toBe("w24");
-    expect(list[19].whisperText).toBe("w5");
+  it("tracks and clears the Ask Claude error with the analysis", () => {
+    useAiStore.getState().setAiError("401");
+    expect(useAiStore.getState().aiError).toBe("401");
+    useAiStore.getState().clearAnalysis();
+    expect(useAiStore.getState().aiError).toBeNull();
   });
 
   it("accumulates token usage and resets after midnight", () => {

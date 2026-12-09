@@ -6,7 +6,6 @@ import MapTimer from "./components/MapTimer";
 import SpeedrunStats from "./components/SpeedrunStats";
 import MapSplitDisplay from "./components/MapSplitDisplay";
 import AiPriceInsight from "./components/AiPriceInsight";
-import TradeAssistant from "./components/TradeAssistant";
 import LevelingGuide from "./components/LevelingGuide";
 import RunHistory from "./components/RunHistory";
 import RunTimeChart from "./components/RunTimeChart";
@@ -17,15 +16,21 @@ import SeasonTimers from "./components/SeasonTimers";
 import AskAi from "./components/AskAi";
 import MarketTab from "./components/MarketTab";
 import SettingsTab from "./components/SettingsTab";
+import CampaignTimer from "./components/CampaignTimer";
+import CampaignHome from "./components/CampaignHome";
+import PobPlanPanel from "./components/PobPlanPanel";
 import { invoke } from "@tauri-apps/api/core";
 import { useClipboard } from "./hooks/useClipboard";
 import { useClientLog, syncInitialGameState } from "./hooks/useClientLog";
 import { useMapSpeedrun } from "./hooks/useMapSpeedrun";
-import { useTradeWhispers } from "./hooks/useTradeWhispers";
+import { useLiveLeagues } from "./hooks/useLiveLeagues";
+import { useHudBridge } from "./hooks/useHudBridge";
 import { useOverlayStore } from "./stores/overlay-store";
 import { useSettingsStore } from "./stores/settings-store";
 import { useSpeedrunStore } from "./stores/speedrun-store";
 import { useBuildStore } from "./stores/build-store";
+import { useCampaignStore } from "./stores/campaign-store";
+import { usePobStore } from "./stores/pob-store";
 import { Btn, Panel, SectionTitle } from "./components/ui";
 
 import menuMarket from "./assets/menu/market.png";
@@ -38,9 +43,14 @@ type Page = "home" | "market" | "leveling" | "maps" | "ask" | "char" | "settings
 
 const MENU_ITEMS: { id: Page; label: string; desc: string; bg?: string }[] = [
   { id: "market", label: "Market", desc: "Live prices from poe.ninja", bg: menuMarket },
-  { id: "leveling", label: "Leveling", desc: "Act-by-act progression", bg: menuLeveling },
+  {
+    id: "leveling",
+    label: "Leveling",
+    desc: "Campaign timer, splits & build plan",
+    bg: menuLeveling,
+  },
   { id: "maps", label: "Maps", desc: "Speedrun timer & stats", bg: menuMaps },
-  { id: "ask", label: "Ask AI", desc: "Ask anything about PoE", bg: menuAsk },
+  { id: "ask", label: "Ask AI", desc: "Knows your run, build & the patch", bg: menuAsk },
   { id: "char", label: "Characters", desc: "Gear & build analysis", bg: menuChar },
   { id: "settings", label: "Settings", desc: "Game, league, log & AI" },
 ];
@@ -63,13 +73,20 @@ export default function App() {
         useSpeedrunStore.getState().loadPBsFromDB(settings.game);
         useSpeedrunStore.getState().loadGoals();
 
+        // Past campaign runs (PBs, gold splits) come straight from Client.txt;
+        // the scan runs off the main thread in Rust.
+        void useCampaignStore.getState().loadHistory(settings.game);
+        const other = settings.game === "poe1" ? "poe2" : "poe1";
+        void useCampaignStore.getState().loadHistory(other);
+
         // First launch → open onboarding (Settings page).
         if (firstRun) setPage("settings");
 
         // Register the global overlay toggle (works while the game has focus).
-        invoke("set_overlay_hotkey", { hotkey: settings.overlay.hotkey }).catch((err) =>
-          console.error("[ExiledOrb] Failed to register global hotkey:", err)
-        );
+        invoke("set_overlay_hotkey", {
+          hotkey: settings.overlay.hotkey,
+          hudHotkey: settings.hud.hotkey,
+        }).catch((err) => console.error("[ExiledOrb] Failed to register global hotkey:", err));
 
         // Custom log path configured → replace the auto-detected watcher.
         if (!settings.autoDetectLog && settings.clientLogPath) {
@@ -82,13 +99,15 @@ export default function App() {
         }
       });
     useBuildStore.getState().loadBuilds();
+    void usePobStore.getState().load();
   }, []);
 
   // Start listening for clipboard and log events
   useClipboard();
   useClientLog();
   useMapSpeedrun();
-  useTradeWhispers();
+  useLiveLeagues();
+  useHudBridge();
 
   // In-window navigation keys. The show/hide toggle is a GLOBAL hotkey
   // (default F5) registered in Rust via set_overlay_hotkey — it hides the
@@ -162,7 +181,7 @@ export default function App() {
           {activePanel === "map" && <MapModWarnings />}
           <MapSplitDisplay />
           <SpeedrunStats />
-          <TradeAssistant />
+          <CampaignHome onOpen={() => setPage("leveling")} />
           <SeasonTimers />
 
           {/* Menu grid */}
@@ -205,7 +224,13 @@ export default function App() {
 
       {/* PAGES */}
       {page === "market" && <MarketTab />}
-      {page === "leveling" && <LevelingGuide />}
+      {page === "leveling" && (
+        <>
+          <CampaignTimer />
+          <PobPlanPanel />
+          <LevelingGuide />
+        </>
+      )}
       {page === "maps" && (
         <>
           <MapSplitDisplay />

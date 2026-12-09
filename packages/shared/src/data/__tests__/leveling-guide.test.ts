@@ -2,10 +2,10 @@ import { describe, it, expect } from "vitest";
 import { POE1_LEVELING, POE2_LEVELING, findCurrentStep, getNextStep } from "../leveling-guide.js";
 
 describe("POE2_LEVELING", () => {
-  it("covers the released acts (1–4) plus the three Interludes (5–7)", () => {
+  it("covers Acts 1–4 (1.0 removed the Interludes)", () => {
     for (const step of POE2_LEVELING.steps) {
       expect(step.act, step.zone).toBeGreaterThanOrEqual(1);
-      expect(step.act, step.zone).toBeLessThanOrEqual(7);
+      expect(step.act, step.zone).toBeLessThanOrEqual(4);
     }
   });
 
@@ -74,8 +74,7 @@ describe("getNextStep", () => {
   });
 
   it("returns null at the end of the guide", () => {
-    expect(getNextStep(POE2_LEVELING, "The Cuachic Vault")).toBeNull();
-    // Act 4's finale now hands over to the first Interlude hub
-    expect(getNextStep(POE2_LEVELING, "Heart of the Tribe")?.zone).toBe("The Refuge");
+    // Act 4's finale is the last step until Acts 5-6 are added
+    expect(getNextStep(POE2_LEVELING, "Heart of the Tribe")).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { useOverlayStore } from "../stores/overlay-store";
 import type { LogEventPayload, InitialGameState } from "@exiled-orb/shared";
+import { useCampaignStore } from "../stores/campaign-store";
 
 /**
  * Listen for log-event events from the Rust backend (Client.txt watcher).
@@ -22,7 +23,7 @@ export async function syncInitialGameState(): Promise<InitialGameState | null> {
     if (state.character_level) store.setCharacterLevel(state.character_level);
     if (state.character_class) store.setCharacterClass(state.character_class);
     if (state.zone) store.setZone(state.zone);
-    if (state.area_level) store.setAreaLevel(state.area_level);
+    if (state.area_level) store.setAreaLevel(state.area_level, state.area_id ?? null);
     if (state.game === "poe1" || state.game === "poe2") store.setDetectedGame(state.game);
     // log_path is only set once a watcher actually started — null means
     // auto-detection found no Client.txt anywhere, so every log-driven
@@ -86,6 +87,10 @@ export function useClientLog() {
         store.setDetectedGame(data.game);
       }
 
+      const game = data.game === "poe1" || data.game === "poe2" ? data.game : null;
+      const campaign = useCampaignStore.getState();
+      const now = Date.now();
+
       switch (data.type) {
         case "zone":
           if (data.zone_name) {
@@ -94,6 +99,9 @@ export function useClientLog() {
           break;
         case "death":
           store.addDeath(data.character_name);
+          if (game && data.character_name) {
+            campaign.ingest(game, { kind: "death", at: now, name: data.character_name });
+          }
           break;
         case "level_up":
           if (data.character_name) {
@@ -104,6 +112,14 @@ export function useClientLog() {
           }
           if (data.level && data.level > 0) {
             store.setCharacterLevel(data.level);
+            if (game && data.character_name) {
+              campaign.ingest(game, {
+                kind: "level_up",
+                at: now,
+                name: data.character_name,
+                level: data.level,
+              });
+            }
             console.log(`[ExiledOrb] Level up: ${data.character_name} → ${data.level}`);
           }
           break;
@@ -112,7 +128,15 @@ export function useClientLog() {
           break;
         case "area_level":
           if (data.level) {
-            store.setAreaLevel(data.level);
+            store.setAreaLevel(data.level, data.area_id ?? null);
+            if (game && data.area_id) {
+              campaign.ingest(game, {
+                kind: "area",
+                at: now,
+                areaId: data.area_id,
+                level: data.level,
+              });
+            }
           }
           break;
       }

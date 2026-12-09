@@ -180,8 +180,48 @@ fn dedupe_by_name_keep_max_level(all: Vec<GggCharacter>) -> Vec<GggCharacter> {
     deduped
 }
 
+/// One mod line from the GGG item API. Since 3.29 (API changelog,
+/// 2026-07-21) `implicitMods`/`explicitMods` are ItemMod objects
+/// (`{ description, flags: { crafted, fractured, desecrated, … } }`) instead
+/// of plain strings; accept both so older/other responses keep working.
+fn mod_text(m: &serde_json::Value) -> Option<String> {
+    if let Some(s) = m.as_str() {
+        return Some(s.to_string());
+    }
+    let text = m["description"].as_str()?;
+    let flags = &m["flags"];
+    let tag = ["crafted", "fractured", "desecrated", "mutated"]
+        .into_iter()
+        .find(|f| flags[*f].as_bool() == Some(true));
+    Some(match tag {
+        Some(t) => format!("{text} ({t})"),
+        None => text.to_string(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn mod_text_handles_strings_and_item_mod_objects() {
+        use serde_json::json;
+        assert_eq!(
+            mod_text(&json!("+80 to maximum Life")).as_deref(),
+            Some("+80 to maximum Life")
+        );
+        assert_eq!(
+            mod_text(&json!({ "description": "+40% to Fire Resistance" })).as_deref(),
+            Some("+40% to Fire Resistance")
+        );
+        assert_eq!(
+            mod_text(
+                &json!({ "description": "+20% to Cold Resistance", "flags": { "crafted": true } })
+            )
+            .as_deref(),
+            Some("+20% to Cold Resistance (crafted)")
+        );
+        assert_eq!(mod_text(&json!({ "flags": {} })), None);
+    }
+
     use super::*;
 
     fn ch(name: &str, level: u32, game: &str) -> GggCharacter {
@@ -336,14 +376,12 @@ pub async fn fetch_character_items(
                 _ => "Normal",
             };
 
-            let mods: Vec<String> = item["explicitMods"]
-                .as_array()
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|m| m.as_str().map(|s| s.to_string()))
-                        .collect()
-                })
-                .unwrap_or_default();
+            // Implicits first (they read like base stats), then explicits.
+            let mods: Vec<String> = ["implicitMods", "explicitMods"]
+                .iter()
+                .flat_map(|key| item[*key].as_array().into_iter().flatten())
+                .filter_map(mod_text)
+                .collect();
 
             Some(GggItem {
                 name: item["name"].as_str().unwrap_or("").to_string(),

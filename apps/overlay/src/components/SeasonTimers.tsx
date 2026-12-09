@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Game } from "@exiled-orb/shared";
-import { getSeason, getSeasonState, formatDaysHours } from "@exiled-orb/shared";
+import { getSeason, getSeasonState, getLiveLeague, formatDaysHours } from "@exiled-orb/shared";
 import type { SeasonState } from "@exiled-orb/shared";
 import poe1Logo from "../assets/poe1-logo.png";
 import poe2Logo from "../assets/poe2-logo.png";
@@ -15,6 +15,12 @@ export function seasonLabel(
   now: number
 ): { name: string; detail: string; urgent: boolean } {
   const season = getSeason(game);
+  // poe.ninja already lists a league the manual config doesn't know about
+  // (launch day before seasons.ts is updated): trust the live data.
+  const live = getLiveLeague(game);
+  if (live && live !== (season.leagueId ?? season.name) && live !== season.name) {
+    return { name: live, detail: "live · detected via poe.ninja", urgent: false };
+  }
   const state: SeasonState = getSeasonState(season, now);
   switch (state.kind) {
     case "running":

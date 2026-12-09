@@ -3,6 +3,30 @@ import { useAiStore } from "../stores/ai-store";
 import { useOverlayStore } from "../stores/overlay-store";
 import { getPriceUnits } from "../hooks/usePriceCheck";
 import WitchSays from "./WitchSays";
+import { Btn } from "./ui";
+import { useSettingsStore } from "../stores/settings-store";
+import { askClaudeAboutItem, canAskClaude } from "../hooks/useAiAnalysis";
+
+/** On-demand Claude opinion (Settings → AI → "Ask Claude on price checks"). */
+function AskClaudeButton() {
+  const enabled = useSettingsStore((s) => s.settings.ai.enabled);
+  const item = useOverlayStore((s) => s.currentItem);
+  const price = useOverlayStore((s) => s.priceResult);
+  const aiError = useAiStore((s) => s.aiError);
+  if (!enabled || !item || !canAskClaude(item)) return null;
+  return (
+    <div className="pt-1 space-y-1">
+      <Btn variant="outline" size="sm" onClick={() => void askClaudeAboutItem(item, price)}>
+        Ask Claude about this item
+      </Btn>
+      {aiError && (
+        <div className="text-xs" style={{ color: "var(--danger-deadly)" }}>
+          {aiError}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const tierColors: Record<number, string> = {
   1: "text-yellow-400",
@@ -35,13 +59,21 @@ export default function AiPriceInsight() {
     );
   }
 
-  if (!currentAnalysis) return null;
+  if (!currentAnalysis) {
+    // Uniques have no local card; still offer the button.
+    return (
+      <div className="px-2 pb-2">
+        <AskClaudeButton />
+      </div>
+    );
+  }
 
   const { modTiers, priceRecommendation, craftAdvice, itemSummary, buyOrCraftReason } =
     currentAnalysis;
 
   // Detect if this is a local (no API key) analysis
-  const isLocal = !buyOrCraftReason && priceRecommendation.reasoning?.includes("mod tier analysis");
+  // The local card leaves the AI-only fields empty (generateLocalAnalysis).
+  const isLocal = !buyOrCraftReason && !craftAdvice;
 
   const confColors = {
     high: "text-green-400",
@@ -99,14 +131,7 @@ export default function AiPriceInsight() {
           </div>
         )}
 
-        {isLocal && (
-          <div
-            className="text-xs px-2 py-1.5 rounded mt-1"
-            style={{ background: "rgba(255,255,255,0.04)", color: "var(--text-secondary)" }}
-          >
-            Add a Claude API key in Settings for deeper Witch-powered analysis
-          </div>
-        )}
+        {isLocal && <AskClaudeButton />}
       </div>
     </WitchSays>
   );

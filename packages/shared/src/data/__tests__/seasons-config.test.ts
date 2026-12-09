@@ -28,3 +28,36 @@ describe("SEASONS config", () => {
     expect(getCurrentLeague("poe2")).toBe(SEASONS.poe2.leagueId ?? SEASONS.poe2.name);
   });
 });
+
+describe("live league detection", () => {
+  it("picks the first non-permanent league from poe.ninja's list", async () => {
+    const { pickLiveLeague } = await import("../seasons.js");
+    expect(
+      pickLiveLeague([
+        { id: "Conquerors of Wraeclast", name: "Conquerors of Wraeclast" },
+        { id: "Standard", name: "Standard" },
+      ])
+    ).toBe("Conquerors of Wraeclast");
+    expect(pickLiveLeague([{ id: "Standard" }, { id: "Hardcore" }])).toBeNull();
+    expect(pickLiveLeague({ nope: true })).toBeNull();
+    expect(pickLiveLeague([{ id: "" }, { name: "x" }])).toBeNull();
+  });
+
+  it("live league wins over the manual config, overrides win over both", async () => {
+    const { setLiveLeague, getCurrentLeague, resolveLeague, SEASONS } =
+      await import("../seasons.js");
+    setLiveLeague("poe2", "Conquerors of Wraeclast");
+    expect(getCurrentLeague("poe2")).toBe("Conquerors of Wraeclast");
+    expect(resolveLeague("poe2", { poe2: "Standard" })).toBe("Standard");
+    setLiveLeague("poe2", "Hardcore");
+    expect(getCurrentLeague("poe2")).toBe(SEASONS.poe2.leagueId ?? SEASONS.poe2.name);
+    setLiveLeague("poe2", null);
+  });
+});
+
+describe("league config for the 1.0 launch window", () => {
+  it("PoE1 is on 3.30, PoE2 knows Conquerors of Wraeclast is next", () => {
+    expect(SEASONS.poe1.name).toBe("Covens of Umbra");
+    expect(SEASONS.poe2.next?.name).toBe("Conquerors of Wraeclast");
+  });
+});
