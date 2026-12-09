@@ -24,6 +24,32 @@ export interface MapRun {
 
   /** JSON-serialized extra data (splits, loot estimates, etc.) */
   data: string | null;
+
+  /**
+   * Client.txt instance seed of the map (in memory only). Re-entering the
+   * same instance — portal back in, respawn after a death — logs the same
+   * seed, so the run resumes instead of restarting.
+   */
+  areaSeed?: number | null;
+}
+
+/** Re-entering within this window counts as the same run when no seed is known. */
+export const RESUME_WINDOW_MS = 5 * 60_000;
+
+/**
+ * Is a map entry a return to the pending (hideout-paused) run rather than a
+ * new map? Same instance seed when both are known; otherwise the same map
+ * name within RESUME_WINDOW_MS of leaving it.
+ */
+export function isSameMapInstance(
+  pending: Pick<MapRun, "mapName" | "areaSeed" | "completedAt">,
+  mapName: string,
+  seed: number | null | undefined,
+  now: number
+): boolean {
+  if (pending.mapName !== mapName) return false;
+  if (seed != null && pending.areaSeed != null) return seed === pending.areaSeed;
+  return pending.completedAt != null && now - pending.completedAt <= RESUME_WINDOW_MS;
 }
 
 export interface SpeedrunSession {

@@ -46,6 +46,8 @@ export interface LogEventPayload {
   level?: number;
   /** area_level events: internal area id ("1_1_2", "G3_town", "Map…"). */
   area_id?: string | null;
+  /** area_level events: instance seed (same instance ⇒ same seed). */
+  seed?: number | null;
   /** PoE2 level-up events carry the character class. */
   class?: string | null;
   server?: string;

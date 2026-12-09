@@ -27,6 +27,8 @@ interface OverlayState {
   areaLevel: number | null;
   /** Internal area id of the current zone ("1_1_2", "G3_town", "Map…"). */
   areaId: string | null;
+  /** Instance seed of the current area (same instance ⇒ same seed). */
+  areaSeed: number | null;
 
   // Client.txt watcher status — "pending" until the initial state loads,
   // then "watching" (logWatchPath set) or "missing" (no Client.txt found,
@@ -46,7 +48,7 @@ interface OverlayState {
   setCharacterClass: (cls: string) => void;
   setCharacterLevel: (level: number) => void;
   setDetectedGame: (game: "poe1" | "poe2") => void;
-  setAreaLevel: (level: number, areaId?: string | null) => void;
+  setAreaLevel: (level: number, areaId?: string | null, seed?: number | null) => void;
   setLogWatching: (path: string) => void;
   setLogMissing: () => void;
   setLogError: (error: string) => void;
@@ -72,6 +74,7 @@ export const useOverlayStore = create<OverlayState>((set) => ({
   characterLevel: null,
   areaLevel: null,
   areaId: null,
+  areaSeed: null,
 
   logStatus: "pending",
   logWatchPath: null,
@@ -113,8 +116,12 @@ export const useOverlayStore = create<OverlayState>((set) => ({
 
   setDetectedGame: (game) => set({ detectedGame: game }),
 
-  setAreaLevel: (level, areaId) =>
-    set(areaId === undefined ? { areaLevel: level } : { areaLevel: level, areaId }),
+  setAreaLevel: (level, areaId, seed) =>
+    set(
+      areaId === undefined
+        ? { areaLevel: level }
+        : { areaLevel: level, areaId, areaSeed: seed ?? null }
+    ),
 
   setLogWatching: (path) => set({ logStatus: "watching", logWatchPath: path, logError: null }),
 

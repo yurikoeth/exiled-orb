@@ -38,11 +38,14 @@ interface SpeedrunState {
     mapName: string,
     mapTier: number | null,
     timestamp: number,
-    characterName?: string | null
+    characterName?: string | null,
+    areaSeed?: number | null
   ) => void;
   enterBossArena: (timestamp: number) => void;
   /** Stop the timer and move run to pending — waits for user to resolve */
   finishMapRun: (timestamp: number) => void;
+  /** Back in the same instance (death respawn, stash trip): un-pause the pending run. */
+  resumeMapRun: () => void;
   /** User resolves the pending run as completed or bricked */
   resolveRun: (outcome: MapRunOutcome) => void;
   /** Dismiss the pending run popup without changing outcome (keeps current state) */
@@ -111,7 +114,7 @@ export const useSpeedrunStore = create<SpeedrunState>((set, get) => ({
     });
   },
 
-  startMapRun: (mapName, mapTier, timestamp, characterName?) => {
+  startMapRun: (mapName, mapTier, timestamp, characterName?, areaSeed?) => {
     const state = get();
 
     // If there's an unresolved pending run, auto-resolve it as "completed"
@@ -146,6 +149,7 @@ export const useSpeedrunStore = create<SpeedrunState>((set, get) => ({
       completed: false,
       outcome: "abandoned",
       data: null,
+      areaSeed: areaSeed ?? null,
     };
     set({ currentRun: run });
   },
@@ -169,6 +173,13 @@ export const useSpeedrunStore = create<SpeedrunState>((set, get) => ({
     };
 
     set({ currentRun: null, pendingRun: pending });
+  },
+
+  resumeMapRun: () => {
+    const { pendingRun } = get();
+    if (!pendingRun) return;
+    // Clock keeps running from the original start: time in hideout counts.
+    set({ currentRun: { ...pendingRun, completedAt: null, totalMs: null }, pendingRun: null });
   },
 
   resolveRun: (outcome) => {

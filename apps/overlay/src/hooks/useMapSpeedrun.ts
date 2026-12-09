@@ -9,6 +9,7 @@ import {
   findMap,
   tierFromAreaLevel,
   parseAreaId,
+  isSameMapInstance,
 } from "@exiled-orb/shared";
 
 /**
@@ -57,12 +58,23 @@ export function useMapSpeedrun() {
       (!isHideout(currentZone) && parseAreaId(useOverlayStore.getState().areaId).isMap)
     ) {
       if (!store.currentRun) {
+        const mapInfo = findMap(currentZone, game);
+        const mapName = mapInfo?.name ?? currentZone;
+        const seed = useOverlayStore.getState().areaSeed;
+
+        // Back into the map we left (died and respawned in hideout, or a
+        // stash trip): keep the same run and its clock instead of saving the
+        // first part as a clear and starting over.
+        if (store.pendingRun && isSameMapInstance(store.pendingRun, mapName, seed, now)) {
+          store.resumeMapRun();
+          return;
+        }
+
         // New map run. The tier comes from the area level — PoE1 rotates map
         // tiers every league and a PoE2 waystone's tier isn't tied to the map
         // name, so the database never carries one (MapInfo.tier is always
         // null and only a fallback here). Area level is NOT the tier (a T16
         // PoE1 map is level 83), so it must go through tierFromAreaLevel.
-        const mapInfo = findMap(currentZone, game);
         // Pinnacle arenas and invitations aren't tiered maps: their area level
         // (83-85) would otherwise read as "T16", so leave the tier blank.
         const isBossZone = mapInfo?.tags.includes("boss") ?? false;
@@ -71,7 +83,7 @@ export function useMapSpeedrun() {
           : ((areaLevel != null ? tierFromAreaLevel(areaLevel, game) : null) ??
             mapInfo?.tier ??
             null);
-        store.startMapRun(mapInfo?.name ?? currentZone, tier, now, characterName);
+        store.startMapRun(mapName, tier, now, characterName, seed);
       }
     } else if (isHideout(currentZone)) {
       // Returned to hideout — stop timer, await user decision (Clear/Brick)

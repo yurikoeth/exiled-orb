@@ -84,7 +84,13 @@ pub enum LogEvent {
     /// "G2_town", "MapWorldsGrotto") encodes the campaign act and whether
     /// the area is a map, independent of display names.
     #[serde(rename = "area_level")]
-    AreaLevel { level: u32, area_id: Option<String> },
+    AreaLevel {
+        level: u32,
+        area_id: Option<String>,
+        /// Instance seed: the same instance (portal back in, respawn after a
+        /// death) logs the same seed; a new instance gets a new one.
+        seed: Option<u64>,
+    },
     /// "{name} has joined/left the area." — always ANOTHER player (your own
     /// name never appears in these in your own log). Used to build the
     /// exclusion set so party members' deaths/level-ups aren't attributed to
@@ -152,7 +158,7 @@ fn apply_event(state: &mut InitialGameState, event: &LogEvent) {
         LogEvent::Zone { zone_name } => {
             state.zone = Some(zone_name.clone());
         }
-        LogEvent::AreaLevel { level, area_id } => {
+        LogEvent::AreaLevel { level, area_id, .. } => {
             state.area_level = Some(*level);
             state.area_id = area_id.clone();
         }
@@ -172,6 +178,16 @@ fn extract_area_id(rest: &str) -> Option<String> {
     }
 }
 
+/// The number after "with seed" in a `Generating level` line remainder.
+fn extract_seed(rest: &str) -> Option<u64> {
+    rest.split(" with seed ")
+        .nth(1)?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
 /// Parse a single Client.txt log line into an event.
 /// `game` selects the zone-detection format: PoE1 uses
 /// "You have entered X."; PoE2 uses "[SCENE] Set Source [X]".
@@ -184,6 +200,7 @@ fn parse_log_line(line: &str, game: &str) -> Option<LogEvent> {
                     return Some(LogEvent::AreaLevel {
                         level,
                         area_id: extract_area_id(rest),
+                        seed: extract_seed(rest),
                     });
                 }
             }
@@ -356,7 +373,7 @@ impl BackwardScan {
                     self.zone = Some(zone_name);
                 }
             }
-            LogEvent::AreaLevel { level, area_id } => {
+            LogEvent::AreaLevel { level, area_id, .. } => {
                 if self.area_level.is_none() {
                     self.area_level = Some(level);
                     self.area_id = area_id;
@@ -871,6 +888,7 @@ fn collect_campaign_line(line: &str, out: &mut Vec<CampaignLogEvent>, last_was_m
         if let Some(LogEvent::AreaLevel {
             level,
             area_id: Some(id),
+            ..
         }) = parse_log_line(line.trim(), "poe1")
         {
             let is_map = id.starts_with("Map");
@@ -1232,11 +1250,16 @@ mod tests {
 
     #[test]
     fn area_level_debug_line() {
-        let line = "2026/07/21 12:00:00 123 abc [DEBUG Client 9560] Generating level 72 area \"MapWorldsGrotto\"";
+        let line = "2026/07/21 12:00:00 123 abc [DEBUG Client 9560] Generating level 72 area \"MapWorldsGrotto\" with seed 1234567";
         match parse_log_line(line, "poe1") {
-            Some(LogEvent::AreaLevel { level, area_id }) => {
+            Some(LogEvent::AreaLevel {
+                level,
+                area_id,
+                seed,
+            }) => {
                 assert_eq!(level, 72);
                 assert_eq!(area_id.as_deref(), Some("MapWorldsGrotto"));
+                assert_eq!(seed, Some(1234567));
             }
             other => panic!("expected AreaLevel, got {:?}", other.is_some()),
         }

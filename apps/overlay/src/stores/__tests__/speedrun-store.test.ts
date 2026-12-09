@@ -223,3 +223,33 @@ describe("speedrun-store", () => {
     expect(db.saveGoals).toHaveBeenCalledWith({ targetMapsPerHour: 10, targetClearTimeMs: 90_000 });
   });
 });
+
+describe("death respawn / hideout trip resumes the same map", () => {
+  beforeEach(reset);
+
+  it("resuming keeps the original start, deaths and one run total", () => {
+    const s = () => useSpeedrunStore.getState();
+    s().startMapRun("Sunken City", 15, T0, "Racer", 777);
+    s().addMapDeath();
+    s().finishMapRun(T0 + 60_000); // died → hideout
+    expect(s().pendingRun).not.toBeNull();
+
+    s().resumeMapRun(); // portal back into the same instance
+    expect(s().pendingRun).toBeNull();
+    expect(s().currentRun).toMatchObject({
+      startedAt: T0,
+      deaths: 1,
+      completedAt: null,
+      totalMs: null,
+      areaSeed: 777,
+    });
+
+    s().finishMapRun(T0 + 200_000);
+    s().resolveRun("bricked");
+    const maps = s().session!.maps;
+    // One run, bricked, timed from the very first entry.
+    expect(maps).toHaveLength(1);
+    expect(maps[0]).toMatchObject({ outcome: "bricked", completed: false, totalMs: 200_000 });
+    expect(s().personalBests.has("Sunken City")).toBe(false);
+  });
+});

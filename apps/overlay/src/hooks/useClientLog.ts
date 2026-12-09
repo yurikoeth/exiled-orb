@@ -128,7 +128,7 @@ export function useClientLog() {
           break;
         case "area_level":
           if (data.level) {
-            store.setAreaLevel(data.level, data.area_id ?? null);
+            store.setAreaLevel(data.level, data.area_id ?? null, data.seed ?? null);
             if (game && data.area_id) {
               campaign.ingest(game, {
                 kind: "area",
