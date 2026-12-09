@@ -12,7 +12,7 @@ export {
   getNextStep,
 } from "./leveling-guide.js";
 export type { LevelingStep, LevelingGuide } from "./leveling-guide.js";
-export { getModDB, evaluateMod, evaluateItem } from "./mod-tiers.js";
+export { getModDB, evaluateMod, evaluateItem, poe2Patch, POE2_1_0_START } from "./mod-tiers.js";
 export type { ModTierRange, ModEvaluation, ItemEvaluation } from "./mod-tiers.js";
 export {
   SEASONS,

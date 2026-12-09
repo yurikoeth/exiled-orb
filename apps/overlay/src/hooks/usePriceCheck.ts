@@ -1,124 +1,40 @@
-import type {
-  ParsedItem,
-  PriceResult,
-  PoeNinjaCategory,
-  Game,
-  NinjaLine,
+import type { ParsedItem, PriceResult, Game, NinjaLine, NinjaSource } from "@exiled-orb/shared";
+import {
+  buildNinjaSourceUrl,
+  buildTradeUrl,
+  matchNinjaLines,
+  ninjaSourcesFor,
+  parseNinjaResponse,
+  resolveLeague,
+  summarizeMatch,
 } from "@exiled-orb/shared";
-import { buildNinjaUrl, parseNinjaResponse, resolveLeague } from "@exiled-orb/shared";
 import type { PriceUnits } from "@exiled-orb/shared";
 import { useSettingsStore } from "../stores/settings-store";
 import { fetchNinjaCached } from "../utils/ninja-cache";
 
-/** Map item class/rarity to poe.ninja category */
-function getCategory(item: ParsedItem): PoeNinjaCategory | null {
-  if (item.rarity === "Currency") return "Currency";
-  if (item.rarity === "Divination Card") return "DivinationCard";
-  if (item.rarity === "Gem") return "SkillGem";
-
-  if (item.rarity === "Unique") {
-    const cls = item.itemClass.toLowerCase();
-    if (
-      cls.includes("weapon") ||
-      cls.includes("bow") ||
-      cls.includes("wand") ||
-      cls.includes("staff") ||
-      cls.includes("dagger") ||
-      cls.includes("sceptre") ||
-      cls.includes("mace") ||
-      cls.includes("axe") ||
-      cls.includes("sword") ||
-      cls.includes("claw") ||
-      // PoE2 classes — poe.ninja files talismans under UniqueWeapons
-      cls.includes("spear") ||
-      cls.includes("crossbow") ||
-      cls.includes("quarterstaff") ||
-      cls.includes("flail") ||
-      cls.includes("talisman")
-    )
-      return "UniqueWeapon";
-    if (
-      cls.includes("armour") ||
-      cls.includes("helmet") ||
-      cls.includes("glove") ||
-      cls.includes("boot") ||
-      cls.includes("body") ||
-      cls.includes("shield") ||
-      cls.includes("focus") ||
-      cls.includes("buckler") ||
-      cls.includes("quiver")
-    )
-      return "UniqueArmour";
-    if (cls.includes("ring") || cls.includes("amulet") || cls.includes("belt"))
-      return "UniqueAccessory";
-    if (cls.includes("flask")) return "UniqueFlask";
-    if (cls.includes("jewel")) return "UniqueJewel";
-    if (cls.includes("map") || cls.includes("waystone")) return "UniqueMap";
-    return "UniqueArmour"; // fallback
-  }
-
-  if (item.itemClass.toLowerCase().includes("map")) return "Map";
-
-  const fragmentKeywords = ["fragment", "splinter", "emblem", "scarab", "offering"];
-  if (fragmentKeywords.some((kw) => item.baseType.toLowerCase().includes(kw))) return "Fragment";
-
-  return null;
-}
-
-/** Fetch from poe.ninja via Rust proxy (CORS) — cached 5 min per URL. */
-async function ninjaFetch(game: Game, league: string, category: string): Promise<NinjaLine[]> {
-  const url = buildNinjaUrl(game, league, category);
-
+/** Fetch one poe.ninja overview via the Rust proxy (CORS) — cached 5 min per URL. */
+async function ninjaFetch(game: Game, league: string, source: NinjaSource): Promise<NinjaLine[]> {
+  const url = buildNinjaSourceUrl(game, league, source);
   try {
     const raw = await fetchNinjaCached(url);
     if (raw.trimStart().startsWith("<!")) {
-      console.warn("[ExiledOrb] poe.ninja returned HTML (possibly wrong league or API error)");
+      console.warn(
+        `[ExiledOrb] poe.ninja returned HTML for ${source.type} (league or type unknown)`
+      );
       return [];
     }
     return parseNinjaResponse(JSON.parse(raw));
   } catch (err) {
-    console.error("[ExiledOrb] poe.ninja fetch failed:", err);
+    console.error(`[ExiledOrb] poe.ninja ${source.type} fetch failed:`, err);
     return [];
   }
 }
 
-/** Lookup a specific item on poe.ninja */
-async function ninjaLookup(
-  game: Game,
-  league: string,
-  category: string,
-  name: string,
-  opts?: { links?: number; gemLevel?: number; baseType?: string }
-): Promise<{ chaosValue: number; divineValue: number; listingCount: number } | null> {
-  const lines = await ninjaFetch(game, league, category);
-  if (lines.length === 0) return null;
-
-  const lower = name.toLowerCase();
-  const base = opts?.baseType?.toLowerCase();
-
-  const candidates = lines.filter((line) => {
-    if (line.name.toLowerCase() !== lower) return false;
-    // Check links filter
-    if (opts?.links && line.links !== undefined && line.links !== opts.links) return false;
-    // Check gem level filter
-    if (opts?.gemLevel && line.gemLevel !== undefined && line.gemLevel !== opts.gemLevel)
-      return false;
-    return true;
-  });
-  if (candidates.length === 0) return null;
-
-  // PoE2 lists a unique once per base (e.g. "Hardwood Targe" and
-  // "Runemastered Hardwood Targe") — take the line for the copied base when
-  // there is one, otherwise the first match as before.
-  const line =
-    (base ? candidates.find((l) => l.baseType?.toLowerCase() === base) : undefined) ??
-    candidates[0];
-
-  return {
-    chaosValue: line.chaosValue,
-    divineValue: line.divineValue,
-    listingCount: line.listingCount,
-  };
+/** Chaos value of a currency on the game's Currency exchange overview. */
+async function currencyChaos(game: Game, league: string, name: string): Promise<number | null> {
+  const lines = await ninjaFetch(game, league, { kind: "exchange", type: "Currency" });
+  const line = lines.find((l) => l.name.toLowerCase() === name.toLowerCase());
+  return line && line.chaosValue > 0 ? line.chaosValue : null;
 }
 
 /** Cached exchange rates so the price card can print in trading units. */
@@ -128,14 +44,13 @@ let lastExaltedRate: number | undefined;
 
 /** Get divine orb rate (chaos per divine); PoE2 also learns the exalted rate. */
 async function getDivineRate(game: Game, league: string): Promise<number> {
-  const result = await ninjaLookup(game, league, "Currency", "Divine Orb");
-  const rate = result?.chaosValue ?? 200;
-  lastDivineRate = rate;
+  const rate = await currencyChaos(game, league, "Divine Orb");
+  if (rate) lastDivineRate = rate;
   if (game === "poe2") {
-    const ex = await ninjaLookup(game, league, "Currency", "Exalted Orb");
-    if (ex && ex.chaosValue > 0) lastExaltedRate = ex.chaosValue;
+    const ex = await currencyChaos(game, league, "Exalted Orb");
+    if (ex) lastExaltedRate = ex;
   }
-  return rate;
+  return lastDivineRate;
 }
 
 /** Get the last fetched divine rate (for display) */
@@ -153,58 +68,31 @@ export function getPriceUnits(game: Game): PriceUnits {
 }
 
 /**
- * Check the price of a parsed item.
- * Routes to poe.ninja for known categories.
+ * Check the price of a parsed item against poe.ninja.
+ *
+ * Tries each overview `ninjaSourcesFor` lists until one has the item, matches
+ * the exact variant (links, gem level/quality/corruption, ilvl/influence…),
+ * and grades confidence by how exact the match was and how many listings
+ * back it. Every result carries a link to the official trade site with the
+ * item prefilled, for checking live listings.
  */
 export async function checkPrice(item: ParsedItem, league?: string): Promise<PriceResult> {
   if (!league) {
     // Per-game override from settings, else the current season's league.
     league = resolveLeague(item.game, useSettingsStore.getState().settings.leagues);
   }
-  const category = getCategory(item);
-  console.log(
-    `[ExiledOrb] Price check: "${item.name || item.baseType}" category=${category} league=${league} game=${item.game}`
-  );
+  const sources = ninjaSourcesFor(item);
+  const tradeUrl = buildTradeUrl(item, league);
 
-  // Rates come from the Currency overview, cached for 5 minutes — fetch them
-  // first so the card header and mod-tier estimates print in the right units
-  // even when the item itself has no poe.ninja line.
+  // Rates first, so the card header and mod-tier estimates print in the right
+  // units even when the item itself has no poe.ninja line.
   try {
     await getDivineRate(item.game, league);
   } catch (err) {
     console.warn("[ExiledOrb] rate lookup failed:", err);
   }
 
-  if (category) {
-    try {
-      const lookupName = item.name || item.baseType;
-      const ninjaItem = await ninjaLookup(item.game, league, category, lookupName, {
-        links: item.links && item.links >= 5 ? item.links : undefined,
-        gemLevel: item.gemLevel ?? undefined,
-        baseType: item.baseType || undefined,
-      });
-
-      if (ninjaItem) {
-        const divineRate = lastDivineRate;
-        return {
-          item,
-          source: "poe.ninja",
-          chaosValue: ninjaItem.chaosValue,
-          divineValue: divineRate > 0 ? ninjaItem.chaosValue / divineRate : ninjaItem.divineValue,
-          confidence: "exact",
-          listingCount: ninjaItem.listingCount,
-          priceRange: null,
-          tradeUrl: null,
-          timestamp: Date.now(),
-        };
-      }
-    } catch (err) {
-      console.error("[ExiledOrb] poe.ninja lookup failed:", err);
-    }
-  }
-
-  // No price found
-  return {
+  const empty: PriceResult = {
     item,
     source: "unavailable",
     chaosValue: null,
@@ -212,7 +100,41 @@ export async function checkPrice(item: ParsedItem, league?: string): Promise<Pri
     confidence: "none",
     listingCount: null,
     priceRange: null,
-    tradeUrl: null,
+    tradeUrl,
     timestamp: Date.now(),
   };
+
+  for (const source of sources) {
+    const lines = await ninjaFetch(item.game, league, source);
+    if (lines.length === 0) continue;
+    const match = matchNinjaLines(item, source, lines);
+    if (!match) continue;
+    const price = summarizeMatch(match, source);
+    console.log(
+      `[ExiledOrb] Price: "${item.name || item.baseType}" → ${source.kind}/${source.type} ` +
+        `${price.chaosValue.toFixed(1)}c (${price.confidence}${price.note ? `, ${price.note}` : ""})`
+    );
+
+    // A rare's value is its mods — the base price is only a floor beside the
+    // tier estimate, not the item's price.
+    if (source.type === "BaseType" && item.rarity === "Rare") {
+      return { ...empty, baseFloor: price.chaosValue, matchNote: price.note };
+    }
+
+    const divineRate = lastDivineRate;
+    return {
+      item,
+      source: "poe.ninja",
+      chaosValue: price.chaosValue,
+      divineValue: divineRate > 0 ? price.chaosValue / divineRate : price.divineValue,
+      confidence: price.confidence,
+      listingCount: source.kind === "stash" ? price.listingCount : null,
+      priceRange: price.priceRange,
+      tradeUrl,
+      matchNote: price.note,
+      timestamp: Date.now(),
+    };
+  }
+
+  return empty;
 }

@@ -70,6 +70,14 @@ export interface NinjaLine {
   /** Base type when the API provides it — PoE2 lists Runemastered/Runeforged
    *  variants of a unique as separate lines under the same name. */
   baseType?: string;
+  /** Line variant: gem "21/20c", unique roll variant, base influences "Shaper/Redeemer". */
+  variant?: string;
+  gemQuality?: number;
+  corrupted?: boolean;
+  /** Item level bucket for BaseType lines (82–86); level requirement elsewhere. */
+  levelRequired?: number;
+  mapTier?: number;
+  itemType?: string;
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- untrusted API payloads */
@@ -94,21 +102,35 @@ export function parseNinjaResponse(data: unknown): NinjaLine[] {
   //   2026-09-15 — an earlier version required top-level `items`, so every
   //   PoE2 unique parsed as 0c.)
   if (d.core && typeof d.core === "object") {
-    const chaosPerDivine: number = d.core?.rates?.chaos ?? 0;
+    // The primary currency differs per game: PoE2 prices in divines (rates
+    // carry chaos-per-divine), the PoE1 exchange prices in chaos (rates carry
+    // divines-per-chaos, ~0.004). Verified 2026-12-09 against both APIs.
+    const primary: string = String(d.core?.primary ?? "divine").toLowerCase();
+    const rates = d.core?.rates ?? {};
+    const toValues = (v: number): { chaos: number; divine: number } => {
+      if (primary === "chaos") {
+        const divPerChaos: number = rates.divine ?? 0;
+        return { chaos: v, divine: divPerChaos > 0 ? v * divPerChaos : 0 };
+      }
+      const chaosPerDivine: number = rates.chaos ?? 0;
+      return { chaos: chaosPerDivine > 0 ? v * chaosPerDivine : v, divine: v };
+    };
     const metaList: any[] = Array.isArray(d.items) ? d.items : [];
     const meta = new Map<string, any>(metaList.map((i: any) => [i.id, i]));
     return (Array.isArray(d.lines) ? d.lines : []).map((line: any): NinjaLine => {
       const m = meta.get(line.id);
-      const divines = line.primaryValue ?? 0;
+      const values = toValues(line.primaryValue ?? 0);
       const image: string | undefined = line.icon ?? m?.image;
       return {
         name: line.name ?? m?.name ?? String(line.id ?? ""),
-        chaosValue: chaosPerDivine > 0 ? divines * chaosPerDivine : divines,
-        divineValue: divines,
+        chaosValue: values.chaos,
+        divineValue: values.divine,
         icon: !image ? "" : image.startsWith("http") ? image : `https://web.poecdn.com${image}`,
         change: line.sparkLine?.totalChange ?? line.sparkline?.totalChange ?? 0,
         listingCount: line.listingCount ?? 0,
         baseType: line.baseType,
+        variant: line.variant ?? undefined,
+        corrupted: line.corrupted ?? undefined,
       };
     });
   }
@@ -128,6 +150,12 @@ export function parseNinjaResponse(data: unknown): NinjaLine[] {
     links: line.links,
     gemLevel: line.gemLevel,
     baseType: line.baseType,
+    variant: line.variant ?? undefined,
+    gemQuality: line.gemQuality,
+    corrupted: line.corrupted ?? undefined,
+    levelRequired: line.levelRequired,
+    mapTier: line.mapTier,
+    itemType: line.itemType,
   }));
 }
 

@@ -70,7 +70,8 @@ describe("checkPrice", () => {
       chaosValue: 150,
       divineValue: 1,
       confidence: "exact",
-      listingCount: 10,
+      // Exchange overviews carry no listing count.
+      listingCount: null,
     });
     expect(getDivineRateCached()).toBe(150);
   });

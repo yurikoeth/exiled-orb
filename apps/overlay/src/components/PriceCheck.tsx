@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useOverlayStore } from "../stores/overlay-store";
 import {
   formatGamePrice,
@@ -85,17 +86,17 @@ export default function PriceCheck() {
 
   const evaluation: ItemEvaluation | null = useMemo(() => {
     if (!currentItem || currentItem.rarity !== "Rare") return null;
-    const allMods = [
-      ...currentItem.explicits.map((m) => m.text),
-      ...currentItem.implicits.map((m) => m.text),
-    ];
+    // Tier tables describe explicit affixes; base implicits (e.g. the 3.30
+    // Amethyst Ring's 13–19% chaos res) would be misread as affix tiers.
+    const mods = currentItem.explicits.map((m) => m.text);
     const socketCount = currentItem.sockets ? currentItem.sockets.split(/[-\s]/).length : null;
     return evaluateItem(
-      allMods,
+      mods,
       currentItem.itemLevel,
       socketCount,
       currentItem.links,
-      currentItem.game
+      currentItem.game,
+      currentItem.itemClass
     );
   }, [currentItem]);
 
@@ -327,6 +328,11 @@ export default function PriceCheck() {
                   </span>
                 )}
               </div>
+              {priceResult.matchNote && (
+                <div className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                  Matched: {priceResult.matchNote}
+                </div>
+              )}
             </>
           ) : (
             <div>
@@ -347,6 +353,13 @@ export default function PriceCheck() {
                       via mod tier analysis
                     </span>
                   </div>
+                  {priceResult.baseFloor != null && (
+                    <div className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                      Base alone:{" "}
+                      {formatGamePrice(priceResult.baseFloor, getPriceUnits(currentItem.game))}
+                      {priceResult.matchNote ? ` (${priceResult.matchNote})` : ""}
+                    </div>
+                  )}
                 </>
               ) : (
                 <div
@@ -378,6 +391,21 @@ export default function PriceCheck() {
                 </div>
               )}
             </div>
+          )}
+          {priceResult.tradeUrl && (
+            <Btn
+              size="sm"
+              className="mt-2"
+              style={{ background: "rgba(255,255,255,0.08)" }}
+              title="Open the official trade site with this item prefilled"
+              onClick={() =>
+                void invoke("plugin:opener|open_url", { url: priceResult.tradeUrl }).catch((err) =>
+                  console.error("[ExiledOrb] open trade link failed:", err)
+                )
+              }
+            >
+              Check live listings ↗
+            </Btn>
           )}
         </div>
       ) : null}

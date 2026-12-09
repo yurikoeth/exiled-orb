@@ -18,9 +18,17 @@ function itemHash(item: ParsedItem): string {
 
 /** Generate a local analysis from mod tier data (no API key needed) */
 function generateLocalAnalysis(item: ParsedItem, priceResult: PriceResult | null): AiPriceAnalysis {
-  const allMods = [...item.explicits.map((m) => m.text), ...item.implicits.map((m) => m.text)];
+  // Explicit affixes only — tier tables don't describe base implicits.
+  const mods = item.explicits.map((m) => m.text);
   const socketCount = item.sockets ? item.sockets.split(/[-\s]/).length : null;
-  const evaluation = evaluateItem(allMods, item.itemLevel, socketCount, item.links, item.game);
+  const evaluation = evaluateItem(
+    mods,
+    item.itemLevel,
+    socketCount,
+    item.links,
+    item.game,
+    item.itemClass
+  );
 
   const modTiers = evaluation.mods
     .filter((m) => m.tier >= 1 && m.tier <= 5)

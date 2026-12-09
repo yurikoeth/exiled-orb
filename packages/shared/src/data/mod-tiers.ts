@@ -29,6 +29,14 @@ export interface ModTierRange {
   maxRolls: [number, number, number, number, number];
   /** How desirable is this mod in general? 1-10 */
   weight: number;
+  /**
+   * Item classes the row applies to (matched against the copied "Item Class").
+   * Slot rows sit above the generic row for the same mod and only match when
+   * the class is known.
+   */
+  slots?: RegExp;
+  /** PoE2 rows that belong to one patch only; untagged rows apply to both. */
+  patch?: "ea" | "1.0";
 }
 
 // === PoE1 MOD DATABASE ===
@@ -381,7 +389,239 @@ const POE1_MODS: ModTierRange[] = [
 // - Spirit is a new resource on body armour, amulets and sceptres
 // - No socket/link system on items, no spell suppression
 // - Up to 13 in-game tiers; we score the top 5
+
+/** PoE2 martial weapon classes (not wands, sceptres or caster staves). */
+const MARTIAL_WEAPON =
+  /^(one hand|two hand) (maces|swords|axes)$|^(bows|crossbows|spears|quarterstaves|claws|daggers|flails|talismans)$/i;
+
+/** Spell-level rows: [slot, all-spell max, tagged max] for 1.0 and EA. */
+function spellLevelRows(): ModTierRange[] {
+  const table: Array<[RegExp, "1.0" | "ea", number, number]> = [
+    [/^staves$/i, "1.0", 4, 5],
+    [/^staves$/i, "ea", 6, 7],
+    [/^wands?$/i, "1.0", 3, 4],
+    [/^wands?$/i, "ea", 4, 5],
+    [/^(foci|focus)$/i, "1.0", 1, 1],
+    [/^(foci|focus)$/i, "ea", 2, 2],
+  ];
+  const ladder = (max: number): [number, number, number, number, number] => {
+    const t = [0, 1, 2, 3, 4].map((i) => Math.max(1, max - i));
+    return [t[0], t[1], t[2], t[3], t[4]];
+  };
+  return table.flatMap(([slots, patch, all, tagged]): ModTierRange[] => [
+    {
+      pattern: /\+(\d+) to Level of all Spell Skills/i,
+      name: "Spell Levels",
+      category: "gem",
+      tiers: ladder(all),
+      maxRolls: ladder(all),
+      weight: 10,
+      slots,
+      patch,
+    },
+    {
+      pattern: /\+(\d+) to Level of all \w+ Spell Skills/i,
+      name: "Tagged Spell Levels",
+      category: "gem",
+      tiers: ladder(tagged),
+      maxRolls: ladder(tagged),
+      weight: 9,
+      slots,
+      patch,
+    },
+  ]);
+}
+
 const POE2_MODS: ModTierRange[] = [
+  // ── PATCH 1.0 vs EARLY ACCESS ─────────────────────────────────────────
+  // 1.0 (Dec 11, 2026) changed these rolls. T1 values are from the 1.0 patch
+  // notes; lower tiers were not published, so they are spaced evenly below
+  // T1 (marked "est"). EA rows keep the 0.5 T1 values the notes quote as
+  // "previously". Rows are slot-scoped because the notes give per-slot values.
+  {
+    // 1.0: Body Armour max Life T1 +225–250 (previously +200–214). est: the
+    // old T1–T4 bands shift down one tier.
+    pattern: /\+(\d+) to maximum Life/i,
+    name: "Max Life",
+    category: "life",
+    tiers: [225, 200, 190, 175, 150],
+    maxRolls: [250, 224, 199, 189, 174],
+    weight: 10,
+    slots: /body armour/i,
+    patch: "1.0",
+  },
+  // Cast speed — 1.0 T1: jewellery 21–24 (prev 25–28), wands/foci 28–30
+  // (prev 33–35), staves 43–48 (prev 50–52). Lower tiers est.
+  {
+    pattern: /(\d+)% increased Cast Speed/i,
+    name: "Cast Speed",
+    category: "speed",
+    tiers: [21, 17, 13, 10, 7],
+    maxRolls: [24, 20, 16, 12, 9],
+    weight: 8,
+    slots: /^(rings?|amulets?)$/i,
+    patch: "1.0",
+  },
+  {
+    pattern: /(\d+)% increased Cast Speed/i,
+    name: "Cast Speed",
+    category: "speed",
+    tiers: [25, 21, 17, 13, 9],
+    maxRolls: [28, 24, 20, 16, 12],
+    weight: 8,
+    slots: /^(rings?|amulets?)$/i,
+    patch: "ea",
+  },
+  {
+    pattern: /(\d+)% increased Cast Speed/i,
+    name: "Cast Speed",
+    category: "speed",
+    tiers: [28, 24, 20, 16, 12],
+    maxRolls: [30, 27, 23, 19, 15],
+    weight: 8,
+    slots: /^(wands?|foci|focus)$/i,
+    patch: "1.0",
+  },
+  {
+    pattern: /(\d+)% increased Cast Speed/i,
+    name: "Cast Speed",
+    category: "speed",
+    tiers: [33, 28, 23, 18, 13],
+    maxRolls: [35, 32, 27, 22, 17],
+    weight: 8,
+    slots: /^(wands?|foci|focus)$/i,
+    patch: "ea",
+  },
+  {
+    pattern: /(\d+)% increased Cast Speed/i,
+    name: "Cast Speed",
+    category: "speed",
+    tiers: [43, 37, 31, 25, 19],
+    maxRolls: [48, 42, 36, 30, 24],
+    weight: 8,
+    slots: /^staves$/i,
+    patch: "1.0",
+  },
+  {
+    pattern: /(\d+)% increased Cast Speed/i,
+    name: "Cast Speed",
+    category: "speed",
+    tiers: [50, 43, 36, 29, 22],
+    maxRolls: [52, 49, 42, 35, 28],
+    weight: 8,
+    slots: /^staves$/i,
+    patch: "ea",
+  },
+  // Amulet Spell Damage — 1.0 T1 39–45% (prev 27–30). Lower tiers est.
+  {
+    pattern: /(\d+)% increased Spell Damage/i,
+    name: "% Spell Damage",
+    category: "damage",
+    tiers: [39, 33, 27, 21, 15],
+    maxRolls: [45, 38, 32, 26, 20],
+    weight: 8,
+    slots: /^amulets?$/i,
+    patch: "1.0",
+  },
+  {
+    pattern: /(\d+)% increased Spell Damage/i,
+    name: "% Spell Damage",
+    category: "damage",
+    tiers: [27, 23, 19, 15, 11],
+    maxRolls: [30, 26, 22, 18, 14],
+    weight: 8,
+    slots: /^amulets?$/i,
+    patch: "ea",
+  },
+  // Ring Fire/Cold/Lightning/Chaos Damage — 1.0 T1 35–40% (prev 27–30).
+  {
+    pattern: /(\d+)% increased (?:Fire|Cold|Lightning|Chaos) Damage/i,
+    name: "% Typed Damage",
+    category: "damage",
+    tiers: [35, 30, 25, 20, 15],
+    maxRolls: [40, 34, 29, 24, 19],
+    weight: 6,
+    slots: /^rings?$/i,
+    patch: "1.0",
+  },
+  {
+    pattern: /(\d+)% increased (?:Fire|Cold|Lightning|Chaos) Damage/i,
+    name: "% Typed Damage",
+    category: "damage",
+    tiers: [27, 23, 19, 15, 11],
+    maxRolls: [30, 26, 22, 18, 14],
+    weight: 6,
+    slots: /^rings?$/i,
+    patch: "ea",
+  },
+  // Quivers — 1.0 T1: Projectile Speed 36–40% (prev 42–46), Damage with Bow
+  // Skills 41–45% (prev 51–58).
+  {
+    pattern: /(\d+)% increased Projectile Speed/i,
+    name: "Proj Speed",
+    category: "speed",
+    tiers: [36, 31, 26, 21, 16],
+    maxRolls: [40, 35, 30, 25, 20],
+    weight: 5,
+    slots: /quivers?/i,
+    patch: "1.0",
+  },
+  {
+    pattern: /(\d+)% increased Projectile Speed/i,
+    name: "Proj Speed",
+    category: "speed",
+    tiers: [42, 36, 30, 24, 18],
+    maxRolls: [46, 41, 35, 29, 23],
+    weight: 5,
+    slots: /quivers?/i,
+    patch: "ea",
+  },
+  {
+    pattern: /(\d+)% increased Damage with Bow Skills/i,
+    name: "Bow Damage",
+    category: "damage",
+    tiers: [41, 35, 29, 23, 17],
+    maxRolls: [45, 40, 34, 28, 22],
+    weight: 7,
+    slots: /quivers?/i,
+    patch: "1.0",
+  },
+  {
+    pattern: /(\d+)% increased Damage with Bow Skills/i,
+    name: "Bow Damage",
+    category: "damage",
+    tiers: [51, 43, 35, 27, 19],
+    maxRolls: [58, 50, 42, 34, 26],
+    weight: 7,
+    slots: /quivers?/i,
+    patch: "ea",
+  },
+  // Martial weapon crit — 1.0 rework: local increased Critical Hit Chance
+  // T1 57–66% plus a flat "+4.41–5% to Critical Hit Chance" T1. Lower tiers est.
+  {
+    pattern: /\+(\d+(?:\.\d+)?)% to Critical Hit Chance/i,
+    name: "Flat Crit",
+    category: "crit",
+    tiers: [4.41, 3.81, 3.21, 2.61, 2.01],
+    maxRolls: [5, 4.4, 3.8, 3.2, 2.6],
+    weight: 8,
+    slots: MARTIAL_WEAPON,
+    patch: "1.0",
+  },
+  {
+    pattern: /(\d+)% increased Critical Hit Chance/i,
+    name: "Local Crit",
+    category: "crit",
+    tiers: [57, 48, 39, 30, 21],
+    maxRolls: [66, 56, 47, 38, 29],
+    weight: 8,
+    slots: MARTIAL_WEAPON,
+    patch: "1.0",
+  },
+  // Spell skill levels — 1.0: staff all-spell up to +4 (prev +6), staff
+  // specific-tag up to +5 (prev +7), wand +3 (prev +4) / +4 (prev +5), focus
+  // all-spell +1 (prev up to +2). Now prefixes. Tiers are one level each.
+  ...spellLevelRows(),
   // LIFE — poe2db: Prime 200–214, Rapturous 190–199, Vigorous 175–189,
   // Fecund 150–174, Athlete's 120–149
   {
@@ -688,8 +928,24 @@ const POE2_MODS: ModTierRange[] = [
 ];
 
 /** Get mod tier database for a specific game */
-export function getModDB(game: Game = "poe1"): ModTierRange[] {
-  return game === "poe2" ? POE2_MODS : POE1_MODS;
+/** PoE2 1.0 goes live when Early Access ends: Dec 11, 2026 1:00 PM PST. */
+export const POE2_1_0_START = Date.parse("2026-12-11T21:00:00Z");
+
+/** Which PoE2 patch's rolls apply at `now`. */
+export function poe2Patch(now: number = Date.now()): "ea" | "1.0" {
+  return now >= POE2_1_0_START ? "1.0" : "ea";
+}
+
+/**
+ * Mod tier rows for a game. PoE1 3.30 changed no explicit affix rolls this
+ * table tracks (its Item Tier system only drops low-ilvl mods from the pool
+ * of tiered unidentified drops), so PoE1 has one table. PoE2 rows tagged with
+ * a patch apply only on that patch.
+ */
+export function getModDB(game: Game = "poe1", now: number = Date.now()): ModTierRange[] {
+  if (game !== "poe2") return POE1_MODS;
+  const patch = poe2Patch(now);
+  return POE2_MODS.filter((r) => !r.patch || r.patch === patch);
 }
 
 export interface ModEvaluation {
@@ -724,9 +980,15 @@ export interface ItemEvaluation {
 }
 
 /** Evaluate a single mod text against the tier database */
-export function evaluateMod(modText: string, game: Game = "poe1"): ModEvaluation | null {
-  const db = getModDB(game);
+export function evaluateMod(
+  modText: string,
+  game: Game = "poe1",
+  itemClass?: string | null,
+  now: number = Date.now()
+): ModEvaluation | null {
+  const db = getModDB(game, now);
   for (const range of db) {
+    if (range.slots && !(itemClass && range.slots.test(itemClass.trim()))) continue;
     const match = modText.match(range.pattern);
     if (match && match[1]) {
       const value = parseFloat(match[1]);
@@ -767,12 +1029,14 @@ export function evaluateItem(
   itemLevel?: number | null,
   sockets?: number | null,
   links?: number | null,
-  game: Game = "poe1"
+  game: Game = "poe1",
+  itemClass?: string | null,
+  now: number = Date.now()
 ): ItemEvaluation {
   const evaluated: ModEvaluation[] = [];
 
   for (const mod of mods) {
-    const result = evaluateMod(mod, game);
+    const result = evaluateMod(mod, game, itemClass, now);
     if (result) {
       evaluated.push(result);
     }

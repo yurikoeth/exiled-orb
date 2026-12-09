@@ -88,6 +88,10 @@ export interface PriceResult {
   priceRange: [number, number] | null;
   /** URL to open full trade search */
   tradeUrl: string | null;
+  /** What the price line matched ("21/20 corrupted", "6L", "3 variants"). */
+  matchNote?: string;
+  /** PoE1 rares: what the ilvl/influenced base alone sells for (chaos). */
+  baseFloor?: number | null;
   /** Timestamp of the price check */
   timestamp: number;
 }
