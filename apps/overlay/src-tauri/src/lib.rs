@@ -1,6 +1,7 @@
 mod ai;
 mod clipboard;
 mod hotkey;
+mod hud_topmost;
 mod log_watcher;
 mod ninja;
 mod oauth;
@@ -81,6 +82,7 @@ pub fn run() {
             get_default_log_paths,
             autodetect_log_path,
             hotkey::set_overlay_hotkey,
+            hud_topmost::raise_hud_window,
             log_watcher::get_initial_game_state,
             log_watcher::scan_character_history,
             log_watcher::scan_campaign_events,
@@ -129,6 +131,7 @@ pub fn run() {
             // Start clipboard watcher on launch
             let handle = app.handle().clone();
             clipboard::start_clipboard_watcher(handle);
+            hud_topmost::start(app.handle());
 
             // Auto-detect Client.txt: pick the most-recently-modified existing log
             // so the active game wins when both PoE1 and PoE2 are installed.

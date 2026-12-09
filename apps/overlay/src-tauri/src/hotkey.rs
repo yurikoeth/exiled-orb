@@ -34,6 +34,8 @@ fn toggle_hud(app: &tauri::AppHandle) {
             let _ = hud.hide();
         } else {
             let _ = hud.show();
+            // A borderless game can sit in the topmost band too; re-pin above it.
+            crate::hud_topmost::raise_hud(app);
         }
     }
 }

@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import { emitTo } from "@tauri-apps/api/event";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -77,8 +78,11 @@ export function useHudBridge(): void {
         if (position) await hud.setPosition(new PhysicalPosition(position.x, position.y));
         // Locked = mouse goes straight through to the game.
         await hud.setIgnoreCursorEvents(locked);
-        if (enabled) await hud.show();
-        else await hud.hide();
+        if (enabled) {
+          await hud.show();
+          // Re-pin above a borderless (topmost) game window.
+          await invoke("raise_hud_window").catch(() => {});
+        } else await hud.hide();
       } catch (err) {
         console.error("[ExiledOrb] HUD window update failed:", err);
       }
