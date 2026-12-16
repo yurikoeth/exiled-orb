@@ -220,7 +220,10 @@ Client.txt "Generating level N area \"<id>\"" → AreaLevel { level, area_id }
   area id encodes the act: PoE1 "<part>_<act>_<n>" (2_10_town), PoE2
   "G<act>_<n>" (G3_town), maps "Map…" → shared data/campaign.ts parseAreaId
 Live: useClientLog feeds area/level_up/death into campaign-store.ingest →
-  reduceCampaign (start = act-1 zone at area level ≤ 2; split on each new act;
+  reduceCampaign (start = first zone 1_1_1 / G1_1 at area level ≤ 2, never
+  other early Act 1 zones — PoE2 1.0's G1_2 is level 2 and is revisited; split
+  only on the next act (act + 1), so another character's later-act town visit
+  doesn't skip splits;
   finish = first map after finalAct: PoE1 10, PoE2 4 (EA) / 6 (1.0)).
 History: scan_campaign_events (log_watcher.rs, async) returns campaign lines
   from every Client.txt of a game (map streaks collapsed) → foldCampaign →

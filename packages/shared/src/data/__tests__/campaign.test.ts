@@ -80,6 +80,58 @@ describe("campaign runs", () => {
     expect(s.current?.startedAt).toBe(0);
   });
 
+  // Area ids and levels from a real PoE2 1.0 launch-day Client.txt: G1_2 is
+  // area level 2, and going back to it mid-run used to start a new run.
+  it("PoE2 1.0: re-entering G1_2 (area level 2) mid-run does not split it", () => {
+    const ev: CampaignEvent[] = [
+      area(0, "G1_1", 1),
+      { kind: "level_up", at: 1 * MIN, name: "Racer", level: 2 },
+      area(2 * MIN, "G1_1", 1), // death reload inside the grace window
+      area(6 * MIN, "G1_2", 2),
+      area(12 * MIN, "G1_town", 15),
+      area(25 * MIN, "G1_2", 2), // back to Clearfell 25 min in
+      area(170 * MIN, "G2_1", 16),
+      area(450 * MIN, "G3_1", 33),
+      area(600 * MIN, "G1_2", 2), // waypoint back from Act 3
+      area(700 * MIN, "G4_1_1", 46),
+    ];
+    const s = foldCampaign(ev, "poe2");
+    expect(s.closed).toHaveLength(0);
+    expect(s.current?.startedAt).toBe(0);
+    expect(s.current?.character).toBe("Racer");
+    expect(s.current?.splits.map((x) => x.act)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("PoE1: an early Act 1 zone other than the Twilight Strand never starts a run", () => {
+    const ev = [area(0, "1_1_1", 1), area(10 * MIN, "1_2_1", 13), area(30 * MIN, "1_1_2", 2)];
+    const s = foldCampaign(ev, "poe1");
+    expect(s.closed).toHaveLength(0);
+    expect(s.current?.splits.map((x) => x.act)).toEqual([1, 2]);
+  });
+
+  // Real launch-day pattern: an alt in Act 1, then the main (Act 4) logs in to
+  // its town for a moment, then back to the alt.
+  it("another character's later-act town visit does not skip the run's acts", () => {
+    const ev: CampaignEvent[] = [
+      area(0, "G1_1", 1),
+      { kind: "level_up", at: 1 * MIN, name: "Alt", level: 2 },
+      area(60 * MIN, "G4_town", 53), // main character, briefly
+      area(75 * MIN, "G1_town", 15), // back on the alt
+      area(120 * MIN, "G2_1", 16),
+      area(300 * MIN, "G3_1", 33),
+    ];
+    const s = foldCampaign(ev, "poe2");
+    expect(s.current?.splits.map((x) => x.act)).toEqual([1, 2, 3]);
+    expect(s.current?.splits[1].at).toBe(120 * MIN);
+  });
+
+  it("a second PoE2 character starting at G1_1 opens a new run", () => {
+    const ev = [area(0, "G1_1", 1), area(60 * MIN, "G2_1", 16), area(24 * 60 * MIN, "G1_1", 1)];
+    const s = foldCampaign(ev, "poe2");
+    expect(s.closed).toHaveLength(1);
+    expect(s.current?.startedAt).toBe(24 * 60 * MIN);
+  });
+
   it("a new character closes the old run as abandoned", () => {
     const ev = [area(0, "1_1_1", 1), area(20 * MIN, "1_2_1"), area(60 * MIN, "1_1_1", 1)];
     const s = foldCampaign(ev, "poe1");

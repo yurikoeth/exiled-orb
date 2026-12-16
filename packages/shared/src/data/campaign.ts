@@ -13,8 +13,10 @@ import type { Game } from "../types/item.js";
  * PoE2 Acts 5-6 are expected to follow the G<act>_ scheme; if GGG uses
  * something else the run still times to maps, just without those splits.
  *
- * A run starts on the first campaign zone at area level ≤ 2 and finishes on
- * the first map after the final act — "campaign to maps", the usual race.
+ * A run starts on the game's first zone (1_1_1 / G1_1) and finishes on the
+ * first map after the final act — "campaign to maps", the usual race. Only the
+ * first zone starts a run: other early Act 1 zones are also area level ≤ 2
+ * (PoE2 1.0's G1_2 is level 2), and going back to them mid-run must not split it.
  */
 
 export interface AreaInfo {
@@ -93,8 +95,11 @@ function maxAct(run: CampaignRun): number {
   return run.splits.length ? run.splits[run.splits.length - 1].act : 0;
 }
 
-function startsRun(info: AreaInfo, level: number): boolean {
-  return info.act === 1 && !info.isTown && level <= 2;
+/** The zone every new character spawns in: Twilight Strand (PoE1), Riverbank (PoE2). */
+const FIRST_AREA_IDS = new Set(["1_1_1", "G1_1"]);
+
+function startsRun(areaId: string, level: number): boolean {
+  return FIRST_AREA_IDS.has(areaId) && level <= 2;
 }
 
 /**
@@ -111,7 +116,7 @@ export function reduceCampaign(
   if (event.kind === "area") {
     const info = parseAreaId(event.areaId);
 
-    if (startsRun(info, event.level)) {
+    if (startsRun(event.areaId, event.level)) {
       // Dying on the Twilight Strand reloads it — same run.
       if (cur && cur.splits.length <= 1 && event.at - cur.startedAt < RESTART_GRACE_MS) {
         return state;
@@ -132,7 +137,10 @@ export function reduceCampaign(
 
     if (!cur) return state;
 
-    if (info.act != null && info.act > maxAct(cur)) {
+    // Acts are played in order, so only the next act is a split. A jump of two
+    // or more is another character of the same account passing through (e.g.
+    // logging a level-50 main into its Act 4 town during an alt's Act 1).
+    if (info.act != null && info.act === maxAct(cur) + 1) {
       return {
         ...state,
         current: {
