@@ -4,7 +4,7 @@ import { useSettingsStore } from "../stores/settings-store";
 import { useSpeedrunStore } from "../stores/speedrun-store";
 import {
   isMapZone,
-  isHideout,
+  endsMapRun,
   isBossArena,
   findMap,
   tierFromAreaLevel,
@@ -55,7 +55,7 @@ export function useMapSpeedrun() {
       // from the store, not a dependency: Client.txt logs the area line just
       // BEFORE the zone line, so at a zone change the id is already current,
       // while reacting to the id itself would fire with the previous zone.
-      (!isHideout(currentZone) && parseAreaId(useOverlayStore.getState().areaId).isMap)
+      (!endsMapRun(currentZone) && parseAreaId(useOverlayStore.getState().areaId).isMap)
     ) {
       if (!store.currentRun) {
         const mapInfo = findMap(currentZone, game);
@@ -85,8 +85,9 @@ export function useMapSpeedrun() {
             null);
         store.startMapRun(mapName, tier, now, characterName, seed);
       }
-    } else if (isHideout(currentZone)) {
-      // Returned to hideout — stop timer, await user decision (Clear/Brick)
+    } else if (endsMapRun(currentZone, useOverlayStore.getState().areaId)) {
+      // Back in a hideout or the endgame hub (PoE2 1.0's Ziggurat Refuge) —
+      // stop timer, await user decision (Clear/Brick)
       if (store.currentRun) {
         store.finishMapRun(now);
       }

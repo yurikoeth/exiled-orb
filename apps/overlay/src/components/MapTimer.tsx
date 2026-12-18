@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSpeedrunStore } from "../stores/speedrun-store";
 import { formatDuration } from "@exiled-orb/shared";
+import { Btn } from "./ui";
 
 /** Live map timer showing current map name, elapsed time, and deaths */
 export default function MapTimer() {
@@ -58,11 +59,20 @@ export default function MapTimer() {
         <span className="text-xs" style={{ color: "var(--text-secondary)" }}>
           {currentRun.bossEnteredAt ? "Boss" : "Clearing"}
         </span>
-        {currentRun.deaths > 0 && (
-          <span className="text-xs text-red-400">
-            {currentRun.deaths} death{currentRun.deaths !== 1 ? "s" : ""}
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {currentRun.deaths > 0 && (
+            <span className="text-xs text-red-400">
+              {currentRun.deaths} death{currentRun.deaths !== 1 ? "s" : ""}
+            </span>
+          )}
+          {/* Manual stop for when auto-detect misses the end; opens the usual Clear/Brick prompt. */}
+          <Btn
+            title="Stop the timer now and mark the map cleared or bricked"
+            onClick={() => useSpeedrunStore.getState().finishMapRun(Date.now())}
+          >
+            Stop
+          </Btn>
+        </div>
       </div>
     </div>
   );
